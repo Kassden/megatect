@@ -1,5 +1,15 @@
 # Megatect
 
+<pre align="center">
+ __  __ _____ ____    _  _____ _____ ____ _____
+|  \/  | ____/ ___|  / \|_   _| ____/ ___|_   _|
+| |\/| |  _|| |  _  / _ \ | | |  _|| |     | |
+| |  | | |__| |_| |/ ___ \| | | |__| |___  | |
+|_|  |_|_____\____/_/   \_\_| |_____\____| |_|
+</pre>
+
+<p align="center"><strong>Evidence-backed architecture discovery for AI coding agents</strong></p>
+
 <p align="center">
   <a href="https://github.com/Kassden/megatect/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Kassden/megatect?style=for-the-badge&logo=github"></a>
   <a href="https://github.com/Kassden/megatect/forks"><img alt="GitHub forks" src="https://img.shields.io/github/forks/Kassden/megatect?style=for-the-badge&logo=github"></a>
@@ -44,6 +54,9 @@ These visuals are explanatory examples, not claims about a specific repository.
 - Boundary checks: reports cycles and deep cross-system imports, optionally using an `architecture-boundaries.json` config.
 - Risk scorecards: summarizes coupling, hubs, system count, graph edges, API routes, workers, schemas, and integration pressure.
 - Pattern fit: recommends whether modular monolith, layered, clean architecture, event-driven, microkernel, microservices, or space-based architecture fits the evidence.
+- Operational inventory: detects runtime units, scripts, deployment descriptors, config/env keys, backing-service references, state surfaces, telemetry signals, and capability hints without live access.
+- Operational topology and scorecards: joins runtime/config/backing-service evidence and scores operational risk by severity.
+- Remediation batches: groups static and operational findings into ordered, verifiable cleanup units.
 - Canonical context: packs Megatect artifacts into `docs/architecture/CONTEXT.md` so future agents can read a compact repo baseline before spending tokens on broad rediscovery.
 - Context freshness checks: reports whether canonical context is `fresh`, `usable-with-drift`, `needs-light-refresh`, or `needs-full-refresh`.
 - ADR helpers: creates and checks concise Architecture Decision Records.
@@ -171,6 +184,43 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_pattern_fit.py \
   --out "$OUT/architecture/pattern-fit.json"
 ```
 
+Generate operational architecture evidence:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_operational_inventory.py "$REPO" \
+  --out "$OUT/architecture/operational-inventory.json"
+
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_operational_topology.py \
+  --operational-inventory "$OUT/architecture/operational-inventory.json" \
+  --out "$OUT/architecture/operational-topology.json" \
+  --mmd-out "$OUT/architecture/operational-topology.mmd"
+
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_operational_scorecard.py \
+  --operational-inventory "$OUT/architecture/operational-inventory.json" \
+  --topology "$OUT/architecture/operational-topology.json" \
+  --json-out "$OUT/architecture/operational-scorecard.json" \
+  --md-out "$OUT/architecture/operational-scorecard.md"
+```
+
+Generate remediation batches:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_remediation_batches.py \
+  --scorecard "$OUT/architecture/scorecard.json" \
+  --boundary "$OUT/architecture/boundary-report.json" \
+  --operational-scorecard "$OUT/architecture/operational-scorecard.json" \
+  --json-out "$OUT/architecture/remediation-batches.json" \
+  --md-out "$OUT/architecture/remediation-batches.md"
+```
+
+Optionally run read-only runtime probes. These are opt-in and do not connect to databases, cloud accounts, or secrets by default:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_runtime_probe.py "$REPO" \
+  --local-processes \
+  --out "$OUT/architecture/runtime-probe.json"
+```
+
 Pack canonical context:
 
 ```bash
@@ -232,6 +282,11 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_adr.py check "$REPO"/docs
 | `scripts/architecture_boundary_check.py` | Check cycles and boundary violations from graph evidence. | Repo root, `--index`, optional `--config`, optional `--out`. | `boundary-report.json` plus console summary. | `python3 scripts/architecture_boundary_check.py "$REPO" --index "$OUT/architecture-graphs/architecture-index.json" --out "$OUT/architecture/boundary-report.json"` |
 | `scripts/architecture_scorecard.py` | Produce an architecture risk scorecard. | `--index`, `--inventory`, output paths. | `scorecard.json`, `scorecard.md`. | `python3 scripts/architecture_scorecard.py --index "$OUT/architecture-graphs/architecture-index.json" --inventory "$OUT/architecture/inventory.json" --json-out "$OUT/architecture/scorecard.json" --md-out "$OUT/architecture/scorecard.md"` |
 | `scripts/architecture_pattern_fit.py` | Recommend architecture style fit from evidence. | `--inventory`, `--scorecard`, optional `--out`. | `pattern-fit.json`. | `python3 scripts/architecture_pattern_fit.py --inventory "$OUT/architecture/inventory.json" --scorecard "$OUT/architecture/scorecard.json" --out "$OUT/architecture/pattern-fit.json"` |
+| `scripts/architecture_operational_inventory.py` | Detect repo-declared runtime, config, backing-service, telemetry, deployment, and capability signals. | Repo root, optional `--out`, optional `--self-test`. | `operational-inventory.json`. | `python3 scripts/architecture_operational_inventory.py "$REPO" --out "$OUT/architecture/operational-inventory.json"` |
+| `scripts/architecture_operational_topology.py` | Join operational evidence into deployment/runtime/config/backing-service topology. | `--operational-inventory`, optional `--runtime-probe`. | `operational-topology.json`, `.mmd`. | `python3 scripts/architecture_operational_topology.py --operational-inventory "$OUT/architecture/operational-inventory.json" --out "$OUT/architecture/operational-topology.json"` |
+| `scripts/architecture_operational_scorecard.py` | Score operational architecture risk by severity. | `--operational-inventory`, `--topology`. | `operational-scorecard.json`, `.md`. | `python3 scripts/architecture_operational_scorecard.py --operational-inventory "$OUT/architecture/operational-inventory.json" --topology "$OUT/architecture/operational-topology.json"` |
+| `scripts/architecture_remediation_batches.py` | Generate ordered cleanup batches from static and operational evidence. | Static scorecard, boundary report, operational scorecard. | `remediation-batches.json`, `.md`. | `python3 scripts/architecture_remediation_batches.py --scorecard "$OUT/architecture/scorecard.json" --boundary "$OUT/architecture/boundary-report.json" --operational-scorecard "$OUT/architecture/operational-scorecard.json"` |
+| `scripts/architecture_runtime_probe.py` | Optional read-only runtime probe for local processes and Docker state. | Repo root plus explicit probe flags. | `runtime-probe.json`. | `python3 scripts/architecture_runtime_probe.py "$REPO" --local-processes --out "$OUT/architecture/runtime-probe.json"` |
 | `scripts/architecture_context_pack.py` | Pack generated evidence into canonical repo context. | Repo root plus inventory, graph index, scorecard, boundary report, and pattern-fit paths. | `CONTEXT.md`, `context-manifest.json`. | `python3 scripts/architecture_context_pack.py --repo "$REPO" --inventory "$OUT/architecture/inventory.json" --index "$OUT/architecture-graphs/architecture-index.json" --scorecard "$OUT/architecture/scorecard.json" --boundary "$OUT/architecture/boundary-report.json" --pattern-fit "$OUT/architecture/pattern-fit.json" --out "$OUT/architecture/CONTEXT.md" --manifest "$OUT/architecture/context-manifest.json"` |
 | `scripts/architecture_context_check.py` | Classify whether canonical context is fresh enough to use. | Repo root and `--manifest`. | Console freshness state, optional JSON report. | `python3 scripts/architecture_context_check.py "$REPO" --manifest "$OUT/architecture/context-manifest.json"` |
 | `scripts/architecture_context_bootstrap.py` | Run inventory, graphs, boundaries, scorecard, pattern fit, and context pack. | Repo root, optional output dirs. | Full Megatect artifact set. | `python3 scripts/architecture_context_bootstrap.py "$REPO" --out "$OUT/architecture" --graphs-out "$OUT/architecture-graphs"` |
@@ -251,6 +306,10 @@ Common output files:
 - `docs/architecture/boundary-report.json`: cycles and boundary violations.
 - `docs/architecture/scorecard.json` and `.md`: machine-readable and human-readable risk scorecards.
 - `docs/architecture/pattern-fit.json`: architecture pattern fit recommendations.
+- `docs/architecture/operational-inventory.json`: repo-declared runtime/config/backing-service evidence.
+- `docs/architecture/operational-topology.json` and `.mmd`: operational topology view.
+- `docs/architecture/operational-scorecard.json` and `.md`: operational architecture risk scorecard.
+- `docs/architecture/remediation-batches.json` and `.md`: ordered static and operational cleanup batches.
 - `docs/architecture/CONTEXT.md`: compact canonical architecture context for future agent sessions.
 - `docs/architecture/context-manifest.json`: provenance and source-hash metadata used by freshness checks.
 - `docs/adr/*.md`: Architecture Decision Records created by the ADR helper.
@@ -300,6 +359,8 @@ Megatect includes concise reference rubrics:
 - `references/clean-architecture-principles.md`: dependency direction, boundaries, component principles, details discipline, services, tests, and packaging enforcement, informed by Robert C. Martin's `Clean Architecture`.
 - `references/architecture-best-practices.md`: practical review heuristics synthesized from the source material and the 42 Coffee Cups article.
 - `references/pattern-fit-rubric.md`: decision rubric for accepting or rejecting candidate architecture styles.
+- `references/operational-architecture-research.md`: generalized research and implementation direction for adding operational architecture evidence.
+- `references/source-verification.md`: private local extraction verification notes, supported topics, and explicit non-coverage.
 - `references/source-manifest.md`: provenance notes and local-only source filename expectations.
 
 Source references:

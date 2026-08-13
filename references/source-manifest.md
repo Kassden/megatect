@@ -25,3 +25,5 @@ These files may be symlinks or private local copies for verification. They are i
 - `clean-architecture-principles.md`: original compact rubric for dependency direction, boundaries, component principles, details discipline, services, tests, and packaging enforcement.
 - `architecture-best-practices.md`: practical review heuristics synthesized from the sources.
 - `pattern-fit-rubric.md`: decision rubric for accepting or rejecting candidate architecture styles.
+- `operational-architecture-research.md`: generalized operational architecture research and deterministic extension plan; this is a practical extension, not a direct book-derived rubric.
+- `source-verification.md`: verification notes from private local PDF text extraction, including supported topics and explicit non-coverage.
