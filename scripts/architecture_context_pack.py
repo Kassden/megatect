@@ -89,7 +89,7 @@ def infer_repo_root(inventory: dict, index: dict, fallback: Path) -> Path:
     return fallback.resolve()
 
 
-def markdown(repo: Path, inventory: dict, index: dict, scorecard: dict, boundary: dict, pattern_fit: dict, manifest: dict) -> str:
+def markdown(repo: Path, inventory: dict, index: dict, scorecard: dict, boundary: dict, pattern_fit: dict, operational_inventory: dict, operational_topology: dict, operational_scorecard: dict, remediation_batches: dict, manifest: dict) -> str:
     systems = index.get("systems", {})
     system_edges = index.get("system_edges", [])
     hubs = index.get("top_hubs", {})
@@ -161,6 +161,27 @@ def markdown(repo: Path, inventory: dict, index: dict, scorecard: dict, boundary
             lines.append(f"- `{name}`: {info.get('fit', 'unknown')} - {info.get('reason', '')}")
     else:
         lines.append("- No pattern-fit artifact supplied.")
+    if operational_inventory or operational_scorecard:
+        lines.extend(["", "## Operational Architecture", ""])
+        summary = operational_scorecard.get("summary", {})
+        lines.append(f"- Operational risk tier: {operational_scorecard.get('risk_tier', 'unknown')}")
+        lines.append(f"- Runtime units: {summary.get('runtime_units', len(operational_inventory.get('runtime_units', [])))}")
+        lines.append(f"- Deployment descriptors: {summary.get('deployment_descriptors', len(operational_inventory.get('deployment_descriptors', [])))}")
+        lines.append(f"- Config/env keys: {summary.get('env_keys', len(operational_inventory.get('env_keys', [])))}")
+        lines.append(f"- Backing services: {summary.get('backing_services', len(operational_inventory.get('backing_services', [])))}")
+        lines.append(f"- Telemetry signals: {summary.get('telemetry_signals', len(operational_inventory.get('telemetry_signals', [])))}")
+        findings = operational_scorecard.get("findings", [])
+        if findings:
+            lines.append("- Top operational findings:")
+            lines.extend(f"  - {item.get('severity', 'unknown')} `{item.get('category', 'unknown')}`: {item.get('evidence', '')}" for item in first(findings, 8))
+        mismatches = operational_topology.get("mismatches", [])
+        if mismatches:
+            lines.append("- Runtime/static mismatches:")
+            lines.extend(f"  - {item.get('severity', 'unknown')} `{item.get('category', 'unknown')}`: {item.get('evidence', '')}" for item in first(mismatches, 8))
+        batches = remediation_batches.get("batches", [])
+        if batches:
+            lines.append("- First remediation batches:")
+            lines.extend(f"  - `{item.get('id', '')}`: {item.get('title', '')} ({item.get('severity', 'unknown')})" for item in first(batches, 5))
     lines.extend(["", "## Agent Routing Rule", ""])
     lines.append("- For architecture, repo-wide debugging, and large refactors: run `architecture_context_check.py` first.")
     lines.append("- If freshness is `fresh` or `usable-with-drift`, use this file as the repo baseline and inspect only changed or task-specific files.")
@@ -175,6 +196,10 @@ def build(args: argparse.Namespace) -> tuple[str, dict]:
     scorecard = read_json(args.scorecard)
     boundary = read_json(args.boundary)
     pattern_fit = read_json(args.pattern_fit)
+    operational_inventory = read_json(args.operational_inventory)
+    operational_topology = read_json(args.operational_topology)
+    operational_scorecard = read_json(args.operational_scorecard)
+    remediation_batches = read_json(args.remediation_batches)
     repo = infer_repo_root(inventory, index, Path(args.repo or "."))
     skill_root = Path(__file__).resolve().parents[1]
     artifact_paths = {
@@ -183,6 +208,10 @@ def build(args: argparse.Namespace) -> tuple[str, dict]:
         "scorecard": args.scorecard,
         "boundary": args.boundary,
         "pattern_fit": args.pattern_fit,
+        "operational_inventory": args.operational_inventory,
+        "operational_topology": args.operational_topology,
+        "operational_scorecard": args.operational_scorecard,
+        "remediation_batches": args.remediation_batches,
     }
     commit = git_value(repo, ["rev-parse", "HEAD"])
     manifest = {
@@ -195,7 +224,7 @@ def build(args: argparse.Namespace) -> tuple[str, dict]:
         "megatect_version": git_value(skill_root, ["rev-parse", "HEAD"]),
         "artifact_hashes": artifact_hashes(artifact_paths),
     }
-    return markdown(repo, inventory, index, scorecard, boundary, pattern_fit, manifest), manifest
+    return markdown(repo, inventory, index, scorecard, boundary, pattern_fit, operational_inventory, operational_topology, operational_scorecard, remediation_batches, manifest), manifest
 
 
 def self_test() -> None:
@@ -211,7 +240,7 @@ def self_test() -> None:
             p = root / f"{name}.json"
             p.write_text(json.dumps(data), encoding="utf-8")
             paths[name] = p
-        ns = argparse.Namespace(repo=str(root), inventory=str(paths["inventory"]), index=str(paths["index"]), scorecard=str(paths["scorecard"]), boundary=None, pattern_fit=None)
+        ns = argparse.Namespace(repo=str(root), inventory=str(paths["inventory"]), index=str(paths["index"]), scorecard=str(paths["scorecard"]), boundary=None, pattern_fit=None, operational_inventory=None, operational_topology=None, operational_scorecard=None, remediation_batches=None)
         text1, manifest1 = build(ns)
         text2, manifest2 = build(ns)
         assert text1 == text2
@@ -228,6 +257,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--scorecard", default="docs/architecture/scorecard.json")
     parser.add_argument("--boundary", default="docs/architecture/boundary-report.json")
     parser.add_argument("--pattern-fit", default="docs/architecture/pattern-fit.json")
+    parser.add_argument("--operational-inventory", default="docs/architecture/operational-inventory.json")
+    parser.add_argument("--operational-topology", default="docs/architecture/operational-topology.json")
+    parser.add_argument("--operational-scorecard", default="docs/architecture/operational-scorecard.json")
+    parser.add_argument("--remediation-batches", default="docs/architecture/remediation-batches.json")
     parser.add_argument("--out", default="docs/architecture/CONTEXT.md")
     parser.add_argument("--manifest", default="docs/architecture/context-manifest.json")
     parser.add_argument("--self-test", action="store_true")
@@ -237,7 +270,7 @@ def main(argv: list[str]) -> int:
         print("architecture_context_pack self-test passed")
         return 0
     repo = Path(args.repo).resolve()
-    for attr in ("inventory", "index", "scorecard", "boundary", "pattern_fit", "out", "manifest"):
+    for attr in ("inventory", "index", "scorecard", "boundary", "pattern_fit", "operational_inventory", "operational_topology", "operational_scorecard", "remediation_batches", "out", "manifest"):
         value = getattr(args, attr)
         if value and not Path(value).is_absolute():
             setattr(args, attr, str(repo / value))

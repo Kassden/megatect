@@ -42,6 +42,13 @@ def main(argv: list[str]) -> int:
     scorecard_json = out / "scorecard.json"
     scorecard_md = out / "scorecard.md"
     pattern_fit = out / "pattern-fit.json"
+    operational_inventory = out / "operational-inventory.json"
+    operational_topology = out / "operational-topology.json"
+    operational_topology_mmd = out / "operational-topology.mmd"
+    operational_scorecard_json = out / "operational-scorecard.json"
+    operational_scorecard_md = out / "operational-scorecard.md"
+    remediation_batches_json = out / "remediation-batches.json"
+    remediation_batches_md = out / "remediation-batches.md"
     boundary_config = repo / args.boundary_config
 
     run([sys.executable, str(SCRIPT_DIR / "architecture_inventory.py"), str(repo), "--out", str(inventory)])
@@ -55,6 +62,43 @@ def main(argv: list[str]) -> int:
     run(boundary_cmd, accept=(0, 1))
     run([sys.executable, str(SCRIPT_DIR / "architecture_scorecard.py"), "--index", str(index), "--inventory", str(inventory), "--json-out", str(scorecard_json), "--md-out", str(scorecard_md)])
     run([sys.executable, str(SCRIPT_DIR / "architecture_pattern_fit.py"), "--inventory", str(inventory), "--scorecard", str(scorecard_json), "--out", str(pattern_fit)])
+    run([sys.executable, str(SCRIPT_DIR / "architecture_operational_inventory.py"), str(repo), "--out", str(operational_inventory)])
+    run([
+        sys.executable,
+        str(SCRIPT_DIR / "architecture_operational_topology.py"),
+        "--operational-inventory",
+        str(operational_inventory),
+        "--out",
+        str(operational_topology),
+        "--mmd-out",
+        str(operational_topology_mmd),
+    ])
+    run([
+        sys.executable,
+        str(SCRIPT_DIR / "architecture_operational_scorecard.py"),
+        "--operational-inventory",
+        str(operational_inventory),
+        "--topology",
+        str(operational_topology),
+        "--json-out",
+        str(operational_scorecard_json),
+        "--md-out",
+        str(operational_scorecard_md),
+    ])
+    run([
+        sys.executable,
+        str(SCRIPT_DIR / "architecture_remediation_batches.py"),
+        "--scorecard",
+        str(scorecard_json),
+        "--boundary",
+        str(boundary),
+        "--operational-scorecard",
+        str(operational_scorecard_json),
+        "--json-out",
+        str(remediation_batches_json),
+        "--md-out",
+        str(remediation_batches_md),
+    ])
     run([
         sys.executable,
         str(SCRIPT_DIR / "architecture_context_pack.py"),
@@ -70,6 +114,14 @@ def main(argv: list[str]) -> int:
         str(boundary),
         "--pattern-fit",
         str(pattern_fit),
+        "--operational-inventory",
+        str(operational_inventory),
+        "--operational-topology",
+        str(operational_topology),
+        "--operational-scorecard",
+        str(operational_scorecard_json),
+        "--remediation-batches",
+        str(remediation_batches_json),
         "--out",
         str(out / "CONTEXT.md"),
         "--manifest",
