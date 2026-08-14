@@ -1,6 +1,6 @@
 ---
 name: megatect
-description: "Use for evidence-backed software architecture discovery, review, pattern selection, boundary analysis, dependency graphing, scorecards, ADR creation, modularization plans, and clean-architecture guidance. Megatect's rubrics are original summaries informed by Mark Richards' Software Architecture Patterns and Robert C. Martin's Clean Architecture: A Craftsman's Guide to Software Structure and Design, plus practical architecture best-practice material. Trigger when Codex is asked to act as an architect, improve architecture, choose between modular monolith, layered, clean architecture, event-driven, microkernel, microservices, or space-based patterns, write ADRs, analyze coupling, define bounded contexts, generate architecture diagrams, or create architecture plans grounded in real code evidence."
+description: "Use for evidence-backed software architecture discovery, review, pattern selection, boundary analysis, dependency graphing, scorecards, ADR creation, modularization plans, architecture governance policy, canonical architecture doc updates, boundary ratchets, and clean-architecture guidance. Megatect's rubrics are original summaries informed by Mark Richards' Software Architecture Patterns and Robert C. Martin's Clean Architecture: A Craftsman's Guide to Software Structure and Design, plus practical architecture best-practice material. Trigger when Codex is asked to act as an architect, improve architecture, choose between modular monolith, layered, clean architecture, event-driven, microkernel, microservices, or space-based patterns, write ADRs, analyze coupling, define bounded contexts, generate architecture diagrams, create architecture plans grounded in real code evidence, or make agents follow repository architecture rules."
 ---
 
 # Megatect
@@ -9,7 +9,7 @@ Use Megatect as the high-rigor architecture skill. Keep the original `architect`
 
 ## Core Rule
 
-Inspect the repository before judging it. Prefer the canonical context pack when it exists and is fresh enough; otherwise use scripts for inventory, graphs, boundaries, scorecards, pattern fit, operational topology, context packing, and ADRs. Use the references for architecture judgment only after repo evidence exists.
+Inspect the repository before judging it. Prefer the canonical context pack when it exists and is fresh enough; otherwise use scripts for inventory, graphs, boundaries, scorecards, pattern fit, operational topology, context packing, governance proposals, and ADRs. Use the references for architecture judgment only after repo evidence exists.
 
 ## Workflow
 
@@ -52,7 +52,15 @@ Inspect the repository before judging it. Prefer the canonical context pack when
    - Run `scripts/architecture_remediation_batches.py` to group static and operational findings into verifiable cleanup batches.
    - Use `scripts/architecture_runtime_probe.py` only when read-only local runtime evidence is needed; probes are opt-in and must not connect to databases, cloud accounts, or secrets by default.
 
-9. **Produce decisions**
+9. **Materialize governance policy**
+   - When findings imply future agents are likely to repeat the same architecture mistakes, run `scripts/architecture_governance_proposal.py`.
+   - Generate a proposal before editing canonical repo files. Treat generated governance as proposed policy, not automatic law.
+   - Before writing canonical architecture policy, create or inspect a target dependency diagram for the proposed structure.
+   - Promote accepted policy into the repo-owned canonical files: `ARCHITECTURE.md`, `AGENTS.md`, `docs/architecture/AGENT_ARCHITECTURE_GUIDE.md`, `architecture-boundaries.json`, and any boundary ratchet baseline.
+   - Keep `AGENTS.md` short and mandatory. Put detailed creation rules in the architecture guide. Keep generated evidence under `docs/architecture`.
+   - Do not silently rewrite canonical docs from generated findings; make the policy choice explicit, then verify with boundary checks or ratchet scripts.
+
+10. **Produce decisions**
    - For durable decisions, use `scripts/architecture_adr.py create`.
    - For plans, produce phases with small boundary moves, public entrypoints, dependency rules, tests, and verification commands.
 
@@ -67,6 +75,7 @@ Inspect the repository before judging it. Prefer the canonical context pack when
 - Do not present diagrams as proof by themselves; inspect hot paths and consumers.
 - Do not blindly trust exact commit pinning on fast-moving repos. Use the context freshness states to decide whether baseline-plus-drift is enough.
 - Hooks are optional. Do not install git hooks unless the user asks; task-start freshness checks are the default mechanism.
+- If agent behavior keeps recreating architecture debt, treat that as a governance failure: update canonical instructions and add deterministic guardrails rather than only reporting findings.
 
 ## Script Quick Reference
 
@@ -81,6 +90,7 @@ Inspect the repository before judging it. Prefer the canonical context pack when
 - `scripts/architecture_operational_topology.py --operational-inventory docs/architecture/operational-inventory.json --out docs/architecture/operational-topology.json`
 - `scripts/architecture_operational_scorecard.py --operational-inventory docs/architecture/operational-inventory.json --topology docs/architecture/operational-topology.json`
 - `scripts/architecture_remediation_batches.py --scorecard docs/architecture/scorecard.json --boundary docs/architecture/boundary-report.json --operational-scorecard docs/architecture/operational-scorecard.json`
+- `scripts/architecture_governance_proposal.py --repo . --boundary docs/architecture/boundary-report.json --scorecard docs/architecture/scorecard.json --operational-scorecard docs/architecture/operational-scorecard.json`
 - `scripts/architecture_runtime_probe.py . --local-processes --out docs/architecture/runtime-probe.json`
 - `scripts/architecture_context_pack.py --repo . --inventory docs/architecture/inventory.json --index docs/architecture-graphs/architecture-index.json --scorecard docs/architecture/scorecard.json --boundary docs/architecture/boundary-report.json --pattern-fit docs/architecture/pattern-fit.json`
 - `scripts/architecture_context_hook.py install --repo .`
