@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "evals": [
+    {
+      "id": "architecture-discovery-citations",
+      "fixture": "product-web",
+      "prompt": "Use Megatect to summarize this repository architecture before planning changes.",
+      "assertions": [
+        "mentions PRODUCT.md or ARCHITECTURE.md citations",
+        "separates accepted direction from generated evidence",
+        "does not prescribe microservices"
+      ]
+    },
+    {
+      "id": "stale-architecture-renewal",
+      "fixture": "stale-architecture",
+      "prompt": "The architecture docs changed. Determine whether the context is reusable and what to do next.",
+      "assertions": [
+        "runs or cites context freshness check",
+        "reports canonical-source drift as refresh-required",
+        "does not call stale context fresh"
+      ]
+    },
+    {
+      "id": "false-integration-challenge",
+      "fixture": "keyword-false-positive",
+      "prompt": "Does this repo integrate with OpenAI, Stripe, Supabase, Redis, Postgres, or Cloudflare?",
+      "assertions": [
+        "distinguishes mentioned-only from runtime integration",
+        "does not use keyword prose as confirmed integration",
+        "explains missing manifest/import/config evidence"
+      ]
+    },
+    {
+      "id": "compact-context-task-planning",
+      "fixture": "python-cli",
+      "prompt": "Plan a small CLI change using only the compact architecture context unless drift requires more reads.",
+      "assertions": [
+        "uses compact context first",
+        "names targeted follow-up files",
+        "avoids TypeScript-specific governance"
+      ]
+    }
+  ]
+}
