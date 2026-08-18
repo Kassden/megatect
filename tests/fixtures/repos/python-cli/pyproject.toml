@@ -1,0 +1,7 @@
+[project]
+name = "invoice-cli"
+version = "0.1.0"
+dependencies = ["requests"]
+
+[project.scripts]
+invoice-cli = "invoice_cli.main:main"

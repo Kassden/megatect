@@ -1,0 +1,4 @@
+{
+  "canonical_sources": ["PRODUCT.md", "ARCHITECTURE.md"],
+  "conflict_kind": "product"
+}

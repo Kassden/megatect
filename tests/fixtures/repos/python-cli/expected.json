@@ -1,0 +1,5 @@
+{
+  "canonical_sources": ["PRODUCT.md", "ARCHITECTURE.md"],
+  "integrations": [],
+  "stacks": ["python"]
+}

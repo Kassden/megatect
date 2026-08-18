@@ -1,0 +1,4 @@
+{
+  "mutation_file": "ARCHITECTURE.md",
+  "mutation_phrase": "Use a modular monolith with explicit adapters."
+}

@@ -1,0 +1,7 @@
+{
+  "canonical_sources": ["PRODUCT.md", "ARCHITECTURE.md", "docs/adr/0001-modular-monolith.md"],
+  "non_canonical_sources": ["docs/adr/0002-reject-microservices.md"],
+  "product_phrase": "SolarDesk helps operations teams",
+  "architecture_phrase": "Use a modular monolith",
+  "integrations": ["stripe", "supabase"]
+}

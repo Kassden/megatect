@@ -1,0 +1,4 @@
+{
+  "integrations": [],
+  "mentioned_only": ["cloudflare", "openai", "postgres", "redis", "stripe", "supabase"]
+}

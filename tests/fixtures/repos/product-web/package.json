@@ -1,0 +1,12 @@
+{
+  "scripts": {
+    "dev": "next dev",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "next": "15.0.0",
+    "react": "19.0.0",
+    "@supabase/supabase-js": "2.0.0",
+    "stripe": "17.0.0"
+  }
+}
