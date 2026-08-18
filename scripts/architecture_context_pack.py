@@ -104,7 +104,7 @@ def cite(source: dict) -> str:
 
 def section_text(source: dict, max_chars: int = 700) -> str:
     excerpts = []
-    for section in source.get("selected_sections", [])[:3]:
+    for section in source.get("selected_sections", [])[:8]:
         excerpt = " ".join(str(section.get("excerpt", "")).split())
         if excerpt:
             excerpts.append(f"{section.get('heading', 'Section')}: {excerpt}")

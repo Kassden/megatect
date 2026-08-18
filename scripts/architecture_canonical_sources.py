@@ -51,7 +51,7 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def headings_and_sections(path: Path, max_sections: int = 6, max_chars: int = 900) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+def headings_and_sections(path: Path, max_sections: int = 10, max_chars: int = 900) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     text = path.read_text(encoding="utf-8", errors="replace")
     headings: list[dict[str, Any]] = []
     sections: list[dict[str, str]] = []
