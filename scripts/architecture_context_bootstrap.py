@@ -49,8 +49,10 @@ def main(argv: list[str]) -> int:
     operational_scorecard_md = out / "operational-scorecard.md"
     remediation_batches_json = out / "remediation-batches.json"
     remediation_batches_md = out / "remediation-batches.md"
+    canonical_sources = out / "canonical-sources.json"
     boundary_config = repo / args.boundary_config
 
+    run([sys.executable, str(SCRIPT_DIR / "architecture_canonical_sources.py"), str(repo), "--out", str(canonical_sources)])
     run([sys.executable, str(SCRIPT_DIR / "architecture_inventory.py"), str(repo), "--out", str(inventory)])
     diagram_cmd = [sys.executable, str(SCRIPT_DIR / "architecture_diagrams.py"), str(repo), "--out", str(graphs_out)]
     if not args.render:
@@ -114,6 +116,8 @@ def main(argv: list[str]) -> int:
         str(boundary),
         "--pattern-fit",
         str(pattern_fit),
+        "--canonical-sources",
+        str(canonical_sources),
         "--operational-inventory",
         str(operational_inventory),
         "--operational-topology",
