@@ -56,8 +56,30 @@ def candidate_paths(base: Path) -> list[Path]:
     return candidates
 
 
-def resolve_import(root: Path, importer: Path, spec: str, files: set[Path]) -> Path | None:
+def python_module_index(root: Path, files: set[Path]) -> dict[str, Path]:
+    index: dict[str, Path] = {}
+    for path in sorted(files):
+        if path.suffix != ".py":
+            continue
+        rel = path.relative_to(root)
+        parts = list(rel.with_suffix("").parts)
+        if parts[-1] == "__init__":
+            parts = parts[:-1]
+        for i in range(len(parts)):
+            index.setdefault(".".join(parts[i:]), path)
+        index.setdefault(parts[-1], path)
+    return index
+
+
+def resolve_import(root: Path, importer: Path, spec: str, files: set[Path], py_index: dict[str, Path] | None = None) -> Path | None:
     bases = []
+    py_index = py_index or {}
+    if importer.suffix == ".py" and spec and not spec.startswith("."):
+        parts = spec.split(".")
+        for i in range(len(parts), 0, -1):
+            candidate = ".".join(parts[:i])
+            if candidate in py_index and py_index[candidate] != importer:
+                return py_index[candidate]
     if spec.startswith(".") and "/" in spec:
         bases.append((importer.parent / spec).resolve())
     elif spec.startswith("."):
@@ -189,7 +211,7 @@ def generate(root: Path, out: Path, system_root: Path | None = None, render: boo
         src_system = system_name(src, system_root)
         systems[src_system].add(src_id)
         for spec in read_imports(src):
-            dst = resolve_import(root, src, spec, files)
+            dst = resolve_import(root, src, spec, files, python_module_index(root, files))
             if not dst:
                 continue
             dst_id = node_id(dst, root)
