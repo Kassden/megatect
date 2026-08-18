@@ -16,8 +16,21 @@ def read_json(path: str | None) -> dict:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 
-def build(static_scorecard: dict, boundary: dict, operational: dict) -> list[dict]:
+def build(static_scorecard: dict, boundary: dict, operational: dict, amendment: dict | None = None) -> list[dict]:
     batches = []
+    amendment = amendment or {}
+    if amendment.get("amendments"):
+        unresolved = amendment.get("status") == "blocked-by-human-decision"
+        batches.append({
+            "id": "architecture-amendment-review",
+            "kind": "architecture-drift",
+            "title": "Review pending architecture amendment proposal",
+            "severity": "high" if unresolved else "moderate",
+            "expected_reduction": len(amendment.get("amendments", [])),
+            "evidence_count": len(amendment.get("contradictions", [])) + len(amendment.get("amendments", [])),
+            "verification_command": "review architecture-amendment.md, resolve human decisions, then rerun context bootstrap",
+            "items": amendment.get("amendments", [])[:20],
+        })
     violations = boundary.get("violations", [])
     by_type: dict[str, list[dict]] = defaultdict(list)
     for item in violations:
@@ -90,10 +103,11 @@ def main() -> int:
     parser.add_argument("--scorecard", default="docs/architecture/scorecard.json")
     parser.add_argument("--boundary", default="docs/architecture/boundary-report.json")
     parser.add_argument("--operational-scorecard", default="docs/architecture/operational-scorecard.json")
+    parser.add_argument("--amendment", default="docs/architecture/architecture-amendment.json")
     parser.add_argument("--json-out", default="docs/architecture/remediation-batches.json")
     parser.add_argument("--md-out", default="docs/architecture/remediation-batches.md")
     args = parser.parse_args()
-    batches = build(read_json(args.scorecard), read_json(args.boundary), read_json(args.operational_scorecard))
+    batches = build(read_json(args.scorecard), read_json(args.boundary), read_json(args.operational_scorecard), read_json(args.amendment))
     data = {"schema_version": 1, "batches": batches}
     Path(args.json_out).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     Path(args.md_out).write_text(markdown(batches), encoding="utf-8")

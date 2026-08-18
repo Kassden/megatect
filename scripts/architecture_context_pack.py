@@ -130,7 +130,7 @@ def infer_repo_root(inventory: dict, index: dict, fallback: Path) -> Path:
     return fallback.resolve()
 
 
-def markdown(repo: Path, inventory: dict, index: dict, scorecard: dict, boundary: dict, pattern_fit: dict, operational_inventory: dict, operational_topology: dict, operational_scorecard: dict, remediation_batches: dict, canonical_sources: dict, manifest: dict) -> str:
+def markdown(repo: Path, inventory: dict, index: dict, scorecard: dict, boundary: dict, pattern_fit: dict, operational_inventory: dict, operational_topology: dict, operational_scorecard: dict, remediation_batches: dict, canonical_sources: dict, pending_amendment: dict, manifest: dict) -> str:
     systems = index.get("systems", {})
     system_edges = index.get("system_edges", [])
     hubs = index.get("top_hubs", {})
@@ -196,6 +196,8 @@ def markdown(repo: Path, inventory: dict, index: dict, scorecard: dict, boundary
         lines.append("- No explicit invariant source found.")
     lines.extend(["", "## Known Debt And Open Decisions", ""])
     lines.append("- Source conflicts require human review before generated evidence can become policy." if conflicts else "- No canonical source conflicts detected.")
+    if pending_amendment.get("amendments"):
+        lines.append(f"- Pending architecture amendment proposal: `{pending_amendment.get('status', 'unknown')}` with {len(pending_amendment.get('amendments', []))} proposed amendment(s).")
     lines.extend([
         "",
         "## Repo Shape",
@@ -296,6 +298,7 @@ def build(args: argparse.Namespace) -> tuple[str, dict]:
     operational_topology = read_json(args.operational_topology)
     operational_scorecard = read_json(args.operational_scorecard)
     remediation_batches = read_json(args.remediation_batches)
+    pending_amendment = read_json(getattr(args, "pending_amendment", None))
     repo = infer_repo_root(inventory, index, Path(args.repo or "."))
     canonical_sources = load_canonical_sources(repo, getattr(args, "canonical_sources", None))
     skill_root = Path(__file__).resolve().parents[1]
@@ -310,6 +313,7 @@ def build(args: argparse.Namespace) -> tuple[str, dict]:
         "operational_topology": args.operational_topology,
         "operational_scorecard": args.operational_scorecard,
         "remediation_batches": args.remediation_batches,
+        "pending_amendment": getattr(args, "pending_amendment", None),
     }
     commit = git_value(repo, ["rev-parse", "HEAD"])
     manifest = {
@@ -326,7 +330,7 @@ def build(args: argparse.Namespace) -> tuple[str, dict]:
         "canonical_sources_hash": canonical_sources_hash(canonical_sources),
         "canonical_sources_artifact_hash": file_hash(getattr(args, "canonical_sources", None)),
     }
-    return markdown(repo, inventory, index, scorecard, boundary, pattern_fit, operational_inventory, operational_topology, operational_scorecard, remediation_batches, canonical_sources, manifest), manifest
+    return markdown(repo, inventory, index, scorecard, boundary, pattern_fit, operational_inventory, operational_topology, operational_scorecard, remediation_batches, canonical_sources, pending_amendment, manifest), manifest
 
 
 def self_test() -> None:
@@ -342,7 +346,7 @@ def self_test() -> None:
             p = root / f"{name}.json"
             p.write_text(json.dumps(data), encoding="utf-8")
             paths[name] = p
-        ns = argparse.Namespace(repo=str(root), inventory=str(paths["inventory"]), index=str(paths["index"]), scorecard=str(paths["scorecard"]), boundary=None, pattern_fit=None, operational_inventory=None, operational_topology=None, operational_scorecard=None, remediation_batches=None, canonical_sources=None)
+        ns = argparse.Namespace(repo=str(root), inventory=str(paths["inventory"]), index=str(paths["index"]), scorecard=str(paths["scorecard"]), boundary=None, pattern_fit=None, operational_inventory=None, operational_topology=None, operational_scorecard=None, remediation_batches=None, canonical_sources=None, pending_amendment=None)
         text1, manifest1 = build(ns)
         text2, manifest2 = build(ns)
         assert text1 == text2
@@ -366,6 +370,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--operational-topology", default="docs/architecture/operational-topology.json")
     parser.add_argument("--operational-scorecard", default="docs/architecture/operational-scorecard.json")
     parser.add_argument("--remediation-batches", default="docs/architecture/remediation-batches.json")
+    parser.add_argument("--pending-amendment", default="docs/architecture/architecture-amendment.json")
     parser.add_argument("--out", default="docs/architecture/CONTEXT.md")
     parser.add_argument("--manifest", default="docs/architecture/context-manifest.json")
     parser.add_argument("--self-test", action="store_true")
@@ -375,7 +380,7 @@ def main(argv: list[str]) -> int:
         print("architecture_context_pack self-test passed")
         return 0
     repo = Path(args.repo).resolve()
-    for attr in ("inventory", "index", "scorecard", "boundary", "pattern_fit", "canonical_sources", "operational_inventory", "operational_topology", "operational_scorecard", "remediation_batches", "out", "manifest"):
+    for attr in ("inventory", "index", "scorecard", "boundary", "pattern_fit", "canonical_sources", "operational_inventory", "operational_topology", "operational_scorecard", "remediation_batches", "pending_amendment", "out", "manifest"):
         value = getattr(args, attr)
         if value and not Path(value).is_absolute():
             setattr(args, attr, str(repo / value))

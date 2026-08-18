@@ -26,7 +26,7 @@ class ArchitectureContextPackTests(unittest.TestCase):
             "source_files_hash": "hash",
             "canonical_sources_hash": "chash",
         }
-        text = context_pack.markdown(repo, inv, {}, {}, {}, {}, {}, {}, {}, {}, canonical, manifest)
+        text = context_pack.markdown(repo, inv, {}, {}, {}, {}, {}, {}, {}, {}, canonical, {}, manifest)
         self.assertIn("Canonical Product Direction", text)
         self.assertIn("SolarDesk helps operations teams", text)
         self.assertIn("Accepted Architecture Direction", text)

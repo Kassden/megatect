@@ -50,6 +50,8 @@ def main(argv: list[str]) -> int:
     remediation_batches_json = out / "remediation-batches.json"
     remediation_batches_md = out / "remediation-batches.md"
     canonical_sources = out / "canonical-sources.json"
+    amendment_json = out / "architecture-amendment.json"
+    amendment_md = out / "architecture-amendment.md"
     boundary_config = repo / args.boundary_config
 
     run([sys.executable, str(SCRIPT_DIR / "architecture_canonical_sources.py"), str(repo), "--out", str(canonical_sources)])
@@ -64,6 +66,23 @@ def main(argv: list[str]) -> int:
     run(boundary_cmd, accept=(0, 1))
     run([sys.executable, str(SCRIPT_DIR / "architecture_scorecard.py"), "--index", str(index), "--inventory", str(inventory), "--json-out", str(scorecard_json), "--md-out", str(scorecard_md)])
     run([sys.executable, str(SCRIPT_DIR / "architecture_pattern_fit.py"), "--inventory", str(inventory), "--scorecard", str(scorecard_json), "--out", str(pattern_fit)])
+    run([
+        sys.executable,
+        str(SCRIPT_DIR / "architecture_amendment.py"),
+        str(repo),
+        "--canonical-sources",
+        str(canonical_sources),
+        "--inventory",
+        str(inventory),
+        "--index",
+        str(index),
+        "--pattern-fit",
+        str(pattern_fit),
+        "--json-out",
+        str(amendment_json),
+        "--md-out",
+        str(amendment_md),
+    ])
     run([sys.executable, str(SCRIPT_DIR / "architecture_operational_inventory.py"), str(repo), "--out", str(operational_inventory)])
     run([
         sys.executable,
@@ -96,6 +115,8 @@ def main(argv: list[str]) -> int:
         str(boundary),
         "--operational-scorecard",
         str(operational_scorecard_json),
+        "--amendment",
+        str(amendment_json),
         "--json-out",
         str(remediation_batches_json),
         "--md-out",
@@ -126,6 +147,8 @@ def main(argv: list[str]) -> int:
         str(operational_scorecard_json),
         "--remediation-batches",
         str(remediation_batches_json),
+        "--pending-amendment",
+        str(amendment_json),
         "--out",
         str(out / "CONTEXT.md"),
         "--manifest",
