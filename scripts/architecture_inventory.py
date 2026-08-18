@@ -112,6 +112,18 @@ def config_evidence(path: Path, text: str) -> set[str]:
     return found
 
 
+def is_runtime_evidence_file(path_rel: str) -> bool:
+    lower = path_rel.lower()
+    return not (
+        lower.startswith("tests/fixtures/")
+        or lower.startswith("test/fixtures/")
+        or lower.startswith("evals/")
+        or lower.startswith("agents/")
+        or "/fixtures/" in lower
+        or lower.endswith("/expected.json")
+    )
+
+
 def detect(root: Path) -> dict[str, object]:
     files = iter_files(root)
     rels = [rel(p, root) for p in files]
@@ -146,6 +158,8 @@ def detect(root: Path) -> dict[str, object]:
             continue
         text = p.read_text(encoding="utf-8", errors="ignore")[:20000]
         path_rel = rel(p, root)
+        if not is_runtime_evidence_file(path_rel):
+            continue
         for integration in import_evidence(p, text):
             evidence_by_integration.setdefault(integration, {"sources": [], "kinds": set()})
             evidence_by_integration[integration]["sources"].append(architecture_evidence.source(path_rel, "import", integration))

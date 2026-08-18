@@ -162,9 +162,9 @@ def promote(repo: Path, data: dict[str, Any], target: str, expected_source_hash:
     item = select_amendment(data, amendment_id)
     if item.get("required_human_decision"):
         raise ValueError("cannot promote amendment that requires a human decision")
+    path = validate_target(repo, target)
     if item.get("target") != target:
         raise ValueError("selected amendment target does not match explicit target")
-    path = validate_target(repo, target)
     current_hash = architecture_canonical_sources.sha256(path) if path.exists() else None
     if expected_source_hash != str(item.get("source_hash")) or expected_source_hash != str(current_hash):
         raise ValueError("source hash validation failed")
