@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import tomllib
 from collections import Counter
 from pathlib import Path
 
@@ -59,7 +60,46 @@ def bullet_counts(counts: Counter, limit: int) -> list[str]:
     return [f"- `{name}`: {count}" for name, count in counts.most_common(limit)]
 
 
-def build(repo: Path, boundary: dict, scorecard: dict, operational_scorecard: dict) -> str:
+def detect_conventions(repo: Path, inventory: dict | None = None) -> dict[str, object]:
+    inventory = inventory or {}
+    stacks = set(inventory.get("stacks", []))
+    examples: list[str] = []
+    if (repo / "package.json").exists():
+        stacks.add("node")
+        try:
+            package = json.loads((repo / "package.json").read_text(encoding="utf-8"))
+        except Exception:
+            package = {}
+        deps = {**package.get("dependencies", {}), **package.get("devDependencies", {})}
+        if "next" in deps:
+            stacks.add("next")
+            examples.append("Keep Next.js route handlers thin and call product/application modules through public entry points.")
+        if any((repo / path).exists() for path in ("src/systems", "systems")):
+            examples.append("Use the existing systems directory for capability boundaries.")
+    if "python" in stacks or (repo / "pyproject.toml").exists() or any(repo.rglob("*.py")):
+        stacks.add("python")
+        pyproject = {}
+        if (repo / "pyproject.toml").exists():
+            try:
+                pyproject = tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8"))
+            except Exception:
+                pyproject = {}
+        if pyproject.get("project", {}).get("scripts"):
+            examples.append("Keep Python CLI entry points thin and call package-level application functions.")
+        else:
+            examples.append("Use package modules and explicit public functions for cross-module Python behavior.")
+    if "rust" in stacks or (repo / "Cargo.toml").exists() or any(repo.rglob("*.rs")):
+        stacks.add("rust")
+        examples.append("Expose Rust crate behavior through module boundaries; keep adapter details behind crate modules.")
+    if "go" in stacks or (repo / "go.mod").exists() or any(repo.rglob("*.go")):
+        stacks.add("go")
+        examples.append("Use Go packages as capability boundaries and keep exported identifiers intentional.")
+    if not examples:
+        examples.append("Derive capability boundaries from current package layout before creating new shared buckets.")
+    return {"stacks": sorted(stacks), "examples": examples}
+
+
+def build(repo: Path, boundary: dict, scorecard: dict, operational_scorecard: dict, inventory: dict | None = None) -> str:
     violations = boundary.get("violations", []) if isinstance(boundary, dict) else []
     findings = operational_scorecard.get("findings", []) if isinstance(operational_scorecard, dict) else []
     risk_tier = scorecard.get("risk_tier", "unknown")
@@ -70,6 +110,7 @@ def build(repo: Path, boundary: dict, scorecard: dict, operational_scorecard: di
     by_dst = Counter(classify_dst(v.get("dst", "")) for v in violations)
     by_type = Counter(v.get("type", "unknown") for v in violations)
     op_by_severity = Counter(f.get("severity", "unknown") for f in findings)
+    conventions = detect_conventions(repo, inventory)
 
     lines: list[str] = [
         "# Architecture Governance Proposal",
@@ -79,6 +120,7 @@ def build(repo: Path, boundary: dict, scorecard: dict, operational_scorecard: di
         f"- Operational risk tier: `{op_risk_tier}`",
         f"- Boundary violations: `{len(violations)}`",
         f"- Operational findings: `{len(findings)}`",
+        f"- Detected stacks: `{', '.join(conventions['stacks']) or 'unknown'}`",
         "",
         "This file is a proposal, not canonical policy. Promote it into repo-owned files only after a human or maintainer accepts the direction.",
         "",
@@ -118,14 +160,13 @@ def build(repo: Path, boundary: dict, scorecard: dict, operational_scorecard: di
     lines += section(
         "Capability Creation Policy",
         [
-            "- Add new product/runtime behavior under `src/systems/<capability>/`.",
-            "- Expose cross-boundary behavior through `index.ts`, `contracts.ts`, or named public surfaces such as `documents.ts`, `connectors.ts`, or `status.ts`.",
-            "- Keep `internal/` private to its owning system.",
-            "- Keep API routes thin: validate, authorize, call a public system surface, and return a response.",
-            "- Put shared infrastructure under explicit platform ownership, either `src/platform/*` or a documented transitional platform path.",
-            "- Do not add new domain behavior to broad shared buckets such as `src/lib` unless the repo policy explicitly classifies that path as platform-owned.",
+            "- Use the target repository's current package/module layout as the first source of convention.",
+            *[f"- {example}" for example in conventions["examples"]],
+            "- Keep private/internal implementation details inside their owning capability or package.",
+            "- Put shared infrastructure under explicit platform ownership only when the repository already has, or accepts, that platform boundary.",
+            "- Do not add new domain behavior to broad shared buckets unless the repo policy explicitly classifies that path as platform-owned.",
             "- If the public API needed by a feature does not exist, add a narrow public API instead of importing an internal implementation.",
-            "- Preserve complex workflows inside systems and workflows; do not move orchestration into route handlers to satisfy a graph.",
+            "- Preserve complex workflows inside product/application modules; do not move orchestration into delivery handlers to satisfy a graph.",
         ],
     )
 
@@ -162,10 +203,11 @@ def self_test() -> None:
     }
     scorecard = {"risk_tier": "high"}
     operational = {"risk_tier": "moderate", "findings": [{"severity": "critical"}]}
-    out = build(Path("/repo"), boundary, scorecard, operational)
+    out = build(Path("/repo"), boundary, scorecard, operational, {"stacks": ["python"]})
     assert "Architecture Governance Proposal" in out
     assert "`2`" in out
     assert "Capability Creation Policy" in out
+    assert "Python CLI entry points" in out or "Python behavior" in out
     assert "Boundary Ratchet Policy" in out
 
 
@@ -175,6 +217,7 @@ def main() -> int:
     parser.add_argument("--boundary", default="docs/architecture/boundary-report.json")
     parser.add_argument("--scorecard", default="docs/architecture/scorecard.json")
     parser.add_argument("--operational-scorecard", default="docs/architecture/operational-scorecard.json")
+    parser.add_argument("--inventory", default="docs/architecture/inventory.json")
     parser.add_argument("--out", default="docs/architecture/governance-proposal.md")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -185,7 +228,7 @@ def main() -> int:
         return 0
 
     repo = Path(args.repo).resolve()
-    text = build(repo, read_json(args.boundary), read_json(args.scorecard), read_json(args.operational_scorecard))
+    text = build(repo, read_json(args.boundary), read_json(args.scorecard), read_json(args.operational_scorecard), read_json(args.inventory))
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
