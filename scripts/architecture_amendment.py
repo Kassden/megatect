@@ -136,6 +136,54 @@ def write_outputs(data: dict[str, Any], json_out: Path, md_out: Path) -> None:
     md_out.write_text(render_markdown(data), encoding="utf-8")
 
 
+def select_amendment(data: dict[str, Any], amendment_id: str | None = None) -> dict[str, Any]:
+    amendments = data.get("amendments", [])
+    if amendment_id:
+        matches = [item for item in amendments if item.get("id") == amendment_id]
+    else:
+        matches = amendments[:1]
+    if not matches:
+        raise ValueError("no matching amendment found")
+    return matches[0]
+
+
+def validate_target(repo: Path, target: str) -> Path:
+    if target not in ALLOWLIST:
+        raise ValueError(f"target is not allowlisted: {target}")
+    path = (repo / target).resolve()
+    if repo.resolve() not in path.parents and path != repo.resolve():
+        raise ValueError("target escapes repository")
+    return path
+
+
+def promote(repo: Path, data: dict[str, Any], target: str, expected_source_hash: str, amendment_id: str | None = None, dry_run: bool = True) -> dict[str, Any]:
+    if data.get("status") == "blocked-by-human-decision":
+        raise ValueError("cannot promote amendment with unresolved human decisions")
+    item = select_amendment(data, amendment_id)
+    if item.get("required_human_decision"):
+        raise ValueError("cannot promote amendment that requires a human decision")
+    if item.get("target") != target:
+        raise ValueError("selected amendment target does not match explicit target")
+    path = validate_target(repo, target)
+    current_hash = architecture_canonical_sources.sha256(path) if path.exists() else None
+    if expected_source_hash != str(item.get("source_hash")) or expected_source_hash != str(current_hash):
+        raise ValueError("source hash validation failed")
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    addition = "\n\n" + item.get("proposed_text", "").rstrip() + "\n"
+    new = old.rstrip() + addition
+    diff = "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), fromfile=target, tofile=target))
+    result = {"dry_run": dry_run, "target": target, "source_hash": current_hash, "patch_preview": diff, "written": False, "readback_verified": False}
+    if dry_run:
+        return result
+    path.write_text(new, encoding="utf-8")
+    readback = path.read_text(encoding="utf-8")
+    result["written"] = True
+    result["readback_verified"] = item.get("proposed_text", "").strip() in readback
+    if not result["readback_verified"]:
+        raise ValueError("promotion readback failed")
+    return result
+
+
 def self_test() -> None:
     import tempfile
 
@@ -157,6 +205,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pattern-fit", default="docs/architecture/pattern-fit.json")
     parser.add_argument("--json-out", default="docs/architecture/architecture-amendment.json")
     parser.add_argument("--md-out", default="docs/architecture/architecture-amendment.md")
+    parser.add_argument("--promote", action="store_true")
+    parser.add_argument("--promotion-input")
+    parser.add_argument("--target")
+    parser.add_argument("--expected-source-hash")
+    parser.add_argument("--amendment-id")
+    parser.add_argument("--write", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.self_test:
@@ -164,6 +218,18 @@ def main(argv: list[str] | None = None) -> int:
         print("architecture_amendment self-test passed")
         return 0
     repo = Path(args.repo).resolve()
+    if args.promote:
+        if not args.promotion_input or not args.target or not args.expected_source_hash:
+            print("--promote requires --promotion-input, --target, and --expected-source-hash", file=sys.stderr)
+            return 2
+        data = read_json(args.promotion_input)
+        try:
+            result = promote(repo, data, args.target, args.expected_source_hash, args.amendment_id, dry_run=not args.write)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0
     canonical_path = Path(args.canonical_sources)
     if not canonical_path.is_absolute():
         canonical_path = repo / canonical_path
