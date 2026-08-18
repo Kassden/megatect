@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import architecture_context_pack  # noqa: E402
+import architecture_canonical_sources  # noqa: E402
 
 LIGHT_PATTERNS = (
     "package.json",
@@ -115,6 +116,21 @@ def is_doc_or_test(path: str) -> bool:
     )
 
 
+def is_generated_architecture_artifact(path: str) -> bool:
+    lower = path.lower()
+    return lower.startswith("docs/architecture/") or lower.startswith("docs/architecture-graphs/")
+
+
+def canonical_hash_delta(root: Path, manifest: dict) -> tuple[bool, list[str]]:
+    old_hashes = manifest.get("canonical_source_hashes")
+    if old_hashes is None:
+        return False, []
+    current = architecture_context_pack.canonical_source_hashes(architecture_canonical_sources.discover(root))
+    old = {str(k): str(v) for k, v in dict(old_hashes).items()}
+    changed = sorted(set(old) ^ set(current) | {path for path in set(old) & set(current) if old[path] != current[path]})
+    return bool(changed), changed
+
+
 def is_light(path: str) -> bool:
     lower = path.lower()
     return any(pattern.lower() in lower for pattern in LIGHT_PATTERNS) or "/api/" in lower or lower.startswith(("api/", "pages/api/")) or "schema" in lower
@@ -135,11 +151,19 @@ def classify(root: Path, manifest: dict) -> dict:
     generated_commit = manifest.get("generated_commit", "unknown")
     _, head = git(root, ["rev-parse", "HEAD"])
     changes = changed_files(root, generated_commit)
+    changes = [change for change in changes if not is_generated_architecture_artifact(change["path"])]
     current_hash = architecture_context_pack.source_files_hash(root)
     hash_changed = bool(manifest.get("source_files_hash")) and current_hash != manifest.get("source_files_hash")
+    canonical_changed, changed_canonical_sources = canonical_hash_delta(root, manifest)
     if not manifest:
         state = "needs-full-refresh"
         reasons = ["context manifest missing"]
+    elif "canonical_source_hashes" not in manifest:
+        state = "needs-light-refresh"
+        reasons = ["context manifest lacks canonical source hashes; regenerate to upgrade freshness checks"]
+    elif canonical_changed:
+        state = "needs-full-refresh"
+        reasons = ["canonical product or architecture sources changed"]
     elif head == generated_commit and not changes and not hash_changed:
         state = "fresh"
         reasons = ["generated commit matches HEAD and source hash is unchanged"]
@@ -164,6 +188,7 @@ def classify(root: Path, manifest: dict) -> dict:
         "current_commit": head or "unknown",
         "source_files_hash": current_hash,
         "manifest_source_files_hash": manifest.get("source_files_hash", "unknown"),
+        "changed_canonical_sources": changed_canonical_sources,
         "changed_files": changes,
         "reasons": reasons,
     }
@@ -190,6 +215,7 @@ def self_test() -> None:
         else:
             got = "fresh"
         assert got == expected, (changes, got, expected)
+    assert is_generated_architecture_artifact("docs/architecture/CONTEXT.md")
 
 
 def main(argv: list[str]) -> int:
