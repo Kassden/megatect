@@ -127,6 +127,7 @@ def is_runtime_evidence_file(path_rel: str) -> bool:
 def detect(root: Path) -> dict[str, object]:
     files = iter_files(root)
     rels = [rel(p, root) for p in files]
+    runtime_rels = [p for p in rels if is_runtime_evidence_file(p)]
     package = read_json(root / "package.json") if (root / "package.json").exists() else {}
 
     stacks = []
@@ -136,17 +137,17 @@ def detect(root: Path) -> dict[str, object]:
         for name in ["next", "react", "vite", "express", "fastapi", "supabase", "prisma"]:
             if name in deps:
                 stacks.append(name)
-    if any(p.endswith((".py", "pyw")) for p in rels) or (root / "pyproject.toml").exists():
+    if any(p.endswith((".py", "pyw")) for p in runtime_rels) or (root / "pyproject.toml").exists():
         stacks.append("python")
-    if any(p.endswith(".rs") for p in rels) or (root / "Cargo.toml").exists():
+    if any(p.endswith(".rs") for p in runtime_rels) or (root / "Cargo.toml").exists():
         stacks.append("rust")
-    if any(p.endswith(".go") for p in rels) or (root / "go.mod").exists():
+    if any(p.endswith(".go") for p in runtime_rels) or (root / "go.mod").exists():
         stacks.append("go")
 
-    api_routes = [p for p in rels if "/api/" in p or p.startswith(("api/", "pages/api/"))]
-    workers = [p for p in rels if re.search(r"(worker|queue|cron|job|scheduler)", p, re.I)]
-    schemas = [p for p in rels if re.search(r"(schema|migration|prisma|sql|model)", p, re.I)]
-    configs = [p for p in rels if re.search(r"(^|/)(\\.env|.*config\\.|Dockerfile|docker-compose|vercel|netlify|cloudflare|wrangler)", p, re.I)]
+    api_routes = [p for p in runtime_rels if "/api/" in p or p.startswith(("api/", "pages/api/"))]
+    workers = [p for p in runtime_rels if re.search(r"(worker|queue|cron|job|scheduler)", p, re.I)]
+    schemas = [p for p in runtime_rels if re.search(r"(schema|migration|prisma|sql|model)", p, re.I)]
+    configs = [p for p in runtime_rels if re.search(r"(^|/)(\\.env|.*config\\.|Dockerfile|docker-compose|vercel|netlify|cloudflare|wrangler)", p, re.I)]
     docs = [p for p in rels if p.lower().endswith((".md", ".mdx", ".rst")) or p.startswith("docs/")]
     entrypoints = [p for p in rels if p in {"src/main.ts", "src/main.tsx", "src/index.ts", "src/app/page.tsx", "app/page.tsx", "main.py", "app.py"}]
 

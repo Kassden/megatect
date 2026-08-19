@@ -19,6 +19,7 @@ class ArmageddonTests(unittest.TestCase):
         self.assertNotIn("openai", confirmed)
         self.assertNotIn("stripe", confirmed)
         self.assertNotIn("supabase", confirmed)
+        self.assertFalse(any(path.startswith("tests/fixtures/") for path in data["workers"]))
 
     def test_keyword_fixture_mentions_stay_non_authoritative_after_bootstrap(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
