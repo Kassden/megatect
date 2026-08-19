@@ -50,16 +50,18 @@ These visuals are explanatory examples, not claims about a specific repository.
 ## Features
 
 - Repository inventory: detects stack signals, source files, API routes, workers, schemas, integrations, package/config files, and docs.
+- Canonical source registry: discovers product, requirements, architecture, ADR, agent-instruction, design, operations, README, and supporting docs with precedence, hashes, selected sections, and provenance.
 - Architecture graphs: generates a whole-repo dependency graph, per-system graphs, a meta-system graph, and `architecture-index.json`.
 - Portable graph formats: writes DOT (`.dot`) and Mermaid (`.mmd`) files; rendered output can be generated when local renderers are available.
 - Boundary checks: reports cycles and deep cross-system imports, optionally using an `architecture-boundaries.json` config.
 - Risk scorecards: summarizes coupling, hubs, system count, graph edges, API routes, workers, schemas, and integration pressure.
-- Pattern fit: recommends whether modular monolith, layered, clean architecture, event-driven, microkernel, microservices, or space-based architecture fits the evidence.
+- Pattern fit: provides advisory evidence, confidence, counter-evidence, and missing evidence for modular monolith, layered, clean architecture, event-driven, microkernel, microservices, and space-based architecture.
 - Operational inventory: detects runtime units, scripts, deployment descriptors, config/env keys, backing-service references, state surfaces, telemetry signals, and capability hints without live access.
 - Operational topology and scorecards: joins runtime/config/backing-service evidence and scores operational risk by severity.
 - Remediation batches: groups static and operational findings into ordered, verifiable cleanup units.
 - Governance proposals: turns repeated architecture findings into a reviewable policy proposal before updating canonical repo docs or ratchets.
-- Canonical context: packs Megatect artifacts into `docs/architecture/CONTEXT.md` so future agents can read a compact repo baseline before spending tokens on broad rediscovery.
+- Architecture amendments: generates non-destructive architecture renewal proposals and supports explicit, hash-validated promotion only after review.
+- Canonical context: packs canonical direction and generated Megatect artifacts into `docs/architecture/CONTEXT.md` so future agents can read a compact repo baseline before spending tokens on broad rediscovery. `CONTEXT.md` is a cache, not accepted policy.
 - Context freshness checks: reports whether canonical context is `fresh`, `usable-with-drift`, `needs-light-refresh`, or `needs-full-refresh`.
 - ADR helpers: creates and checks concise Architecture Decision Records.
 - Source-derived references: includes compact rubrics for architecture patterns, Clean Architecture principles, practical best practices, and pattern selection.
@@ -135,6 +137,15 @@ Set the repository you want to analyze:
 REPO=/path/to/your/repo
 OUT=/tmp/megatect-output
 mkdir -p "$OUT/architecture" "$OUT/architecture-graphs"
+```
+
+Create an inventory:
+
+Discover canonical product and architecture sources:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_canonical_sources.py "$REPO" \
+  --out "$OUT/architecture/canonical-sources.json"
 ```
 
 Create an inventory:
@@ -233,6 +244,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_context_pack.py \
   --scorecard "$OUT/architecture/scorecard.json" \
   --boundary "$OUT/architecture/boundary-report.json" \
   --pattern-fit "$OUT/architecture/pattern-fit.json" \
+  --canonical-sources "$OUT/architecture/canonical-sources.json" \
   --out "$OUT/architecture/CONTEXT.md" \
   --manifest "$OUT/architecture/context-manifest.json"
 ```
@@ -251,6 +263,30 @@ Check whether an existing context pack is safe to use:
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_context_check.py "$REPO" \
   --manifest "$OUT/architecture/context-manifest.json"
 ```
+
+Generate a non-destructive architecture amendment proposal:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_amendment.py "$REPO" \
+  --canonical-sources "$OUT/architecture/canonical-sources.json" \
+  --inventory "$OUT/architecture/inventory.json" \
+  --index "$OUT/architecture-graphs/architecture-index.json" \
+  --pattern-fit "$OUT/architecture/pattern-fit.json" \
+  --json-out "$OUT/architecture/architecture-amendment.json" \
+  --md-out "$OUT/architecture/architecture-amendment.md"
+```
+
+Promotion is explicit and guarded:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_amendment.py "$REPO" \
+  --promote \
+  --promotion-input "$OUT/architecture/architecture-amendment.json" \
+  --target ARCHITECTURE.md \
+  --expected-source-hash "<current-source-hash>"
+```
+
+Add `--write` only after reviewing the patch preview. Promotion validates the target allowlist, source hash, unresolved decisions, and post-write readback.
 
 Optionally install a post-commit freshness warning hook. This is opt-in because high-commit repositories usually should not regenerate full architecture context after every commit:
 

@@ -14,8 +14,9 @@ Inspect the repository before judging it. Prefer the canonical context pack when
 ## Workflow
 
 1. **Check canonical context first**
+   - Discover human-authored direction with `scripts/architecture_canonical_sources.py <repo>` when no current `docs/architecture/canonical-sources.json` exists.
    - If `docs/architecture/CONTEXT.md` and `docs/architecture/context-manifest.json` exist, run `scripts/architecture_context_check.py <repo>`.
-   - If freshness is `fresh` or `usable-with-drift`, read `CONTEXT.md` first and inspect only changed or task-specific files.
+   - If freshness is `fresh` or `usable-with-drift`, read `CONTEXT.md` first and inspect only changed or task-specific files. Canonical product or architecture source drift must not be treated as ordinary docs drift.
    - If freshness is `needs-light-refresh`, use `CONTEXT.md` as a baseline, inspect the changed entrypoint/config/dependency files, and refresh the context pack when cheap.
    - If freshness is `needs-full-refresh`, regenerate Megatect artifacts before relying on `CONTEXT.md`.
 
@@ -43,7 +44,8 @@ Inspect the repository before judging it. Prefer the canonical context pack when
 7. **Pack canonical context**
    - Run `scripts/architecture_context_pack.py` after inventory, graph, boundary, scorecard, and pattern-fit artifacts exist.
    - Or run `scripts/architecture_context_bootstrap.py <repo>` to create all artifacts and `docs/architecture/CONTEXT.md` in one command.
-   - Treat `CONTEXT.md` as the compact architecture baseline for future sessions. It is a token-saving cache, not a replacement for checking drift and relevant changed files.
+   - Treat `CONTEXT.md` as the compact architecture baseline for future sessions. It is a token-saving cache, not canonical policy.
+   - Keep human-approved direction, generated observations, and proposed amendments labeled separately.
 
 8. **Inspect operational architecture**
    - Run `scripts/architecture_operational_inventory.py <repo>` to detect runtime units, package scripts, config/env keys, backing-service references, state surfaces, deployment descriptors, telemetry signals, and capability hints without live access.
@@ -60,7 +62,12 @@ Inspect the repository before judging it. Prefer the canonical context pack when
    - Keep `AGENTS.md` short and mandatory. Put detailed creation rules in the architecture guide. Keep generated evidence under `docs/architecture`.
    - Do not silently rewrite canonical docs from generated findings; make the policy choice explicit, then verify with boundary checks or ratchet scripts.
 
-10. **Produce decisions**
+10. **Renew architecture when evidence drifts**
+   - Run `scripts/architecture_amendment.py` to create a reviewable proposal when canonical direction and generated evidence diverge.
+   - Default mode is proposal-only. Promotion requires explicit `--promote`, `--target`, `--expected-source-hash`, and `--write`.
+   - Do not promote unresolved product or ownership decisions.
+
+11. **Produce decisions**
    - For durable decisions, use `scripts/architecture_adr.py create`.
    - For plans, produce phases with small boundary moves, public entrypoints, dependency rules, tests, and verification commands.
 
@@ -81,6 +88,7 @@ Inspect the repository before judging it. Prefer the canonical context pack when
 
 - `scripts/architecture_context_check.py .`
 - `scripts/architecture_context_bootstrap.py . --out docs/architecture --graphs-out docs/architecture-graphs`
+- `scripts/architecture_canonical_sources.py . --out docs/architecture/canonical-sources.json`
 - `scripts/architecture_inventory.py . --out docs/architecture/inventory.json`
 - `scripts/architecture_diagrams.py . --out docs/architecture-graphs --no-render`
 - `scripts/architecture_boundary_check.py . --index docs/architecture-graphs/architecture-index.json`
@@ -93,6 +101,7 @@ Inspect the repository before judging it. Prefer the canonical context pack when
 - `scripts/architecture_governance_proposal.py --repo . --boundary docs/architecture/boundary-report.json --scorecard docs/architecture/scorecard.json --operational-scorecard docs/architecture/operational-scorecard.json`
 - `scripts/architecture_runtime_probe.py . --local-processes --out docs/architecture/runtime-probe.json`
 - `scripts/architecture_context_pack.py --repo . --inventory docs/architecture/inventory.json --index docs/architecture-graphs/architecture-index.json --scorecard docs/architecture/scorecard.json --boundary docs/architecture/boundary-report.json --pattern-fit docs/architecture/pattern-fit.json`
+- `scripts/architecture_amendment.py . --json-out docs/architecture/architecture-amendment.json --md-out docs/architecture/architecture-amendment.md`
 - `scripts/architecture_context_hook.py install --repo .`
 - `scripts/architecture_adr.py create "Use modular monolith boundaries" --context "..." --decision "..." --consequences "..."`
 
