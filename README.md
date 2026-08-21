@@ -29,11 +29,11 @@
   <a href="https://github.com/Kassden/megatect#graphs"><img alt="Graph support" src="https://img.shields.io/badge/Graphs-DOT%20%7C%20Mermaid%20%7C%20SVG-7B61FF?style=for-the-badge"></a>
 </p>
 
-Megatect is an evidence-backed software architecture skill for AI coding agents. It combines repository inventory, dependency graphing, boundary checks, risk scorecards, pattern-fit analysis, ADR helpers, and concise architecture references.
+Megatect is an evidence-backed software architecture skill for AI coding agents. It combines canonical-source discovery, repository inventory, dependency graphing, boundary checks, risk scorecards, pattern-fit analysis, operational topology, remediation batching, governance proposals, architecture amendments, context freshness checks, ADR helpers, and concise architecture references.
 
 The architecture rubrics are original summaries informed by established architecture references and practical architecture best-practice material. The books are attributed as source material; their PDFs and long excerpts are not included.
 
-Use Megatect when you want an agent to inspect a real codebase before recommending architecture changes, choosing between modular monolith, layered, clean architecture, event-driven, microkernel, microservices, or space-based styles, or writing architecture plans grounded in code evidence.
+Use Megatect when you want an agent to inspect a real codebase before recommending architecture changes, choosing between modular monolith, layered, clean architecture, event-driven, microkernel, microservices, or space-based styles, writing architecture plans grounded in code evidence, or turning repeated architecture findings into canonical agent rules and deterministic guardrails.
 
 ## Before / After: From Tangle to Boundaries
 
@@ -51,6 +51,7 @@ These visuals are explanatory examples, not claims about a specific repository.
 
 - Repository inventory: detects stack signals, source files, API routes, workers, schemas, integrations, package/config files, and docs.
 - Canonical source registry: discovers product, requirements, architecture, ADR, agent-instruction, design, operations, README, and supporting docs with precedence, hashes, selected sections, and provenance.
+- Evidence records: uses structured claim records with status, confidence, sources, counter-evidence, and missing evidence so generated findings stay distinct from accepted policy.
 - Architecture graphs: generates a whole-repo dependency graph, per-system graphs, a meta-system graph, and `architecture-index.json`.
 - Portable graph formats: writes DOT (`.dot`) and Mermaid (`.mmd`) files; rendered output can be generated when local renderers are available.
 - Boundary checks: reports cycles and deep cross-system imports, optionally using an `architecture-boundaries.json` config.
@@ -63,8 +64,24 @@ These visuals are explanatory examples, not claims about a specific repository.
 - Architecture amendments: generates non-destructive architecture renewal proposals and supports explicit, hash-validated promotion only after review.
 - Canonical context: packs canonical direction and generated Megatect artifacts into `docs/architecture/CONTEXT.md` so future agents can read a compact repo baseline before spending tokens on broad rediscovery. `CONTEXT.md` is a cache, not accepted policy.
 - Context freshness checks: reports whether canonical context is `fresh`, `usable-with-drift`, `needs-light-refresh`, or `needs-full-refresh`.
+- Optional post-commit freshness hook: warns when architecture context has drifted without forcing expensive regeneration after every commit.
 - ADR helpers: creates and checks concise Architecture Decision Records.
+- Fixture and behavior eval support: includes fixtures and eval notes for checking false-positive handling, canonical conflict handling, freshness, and non-prescriptive architecture behavior.
 - Source-derived references: includes compact rubrics for architecture patterns, Clean Architecture principles, practical best practices, and pattern selection.
+
+## Functional Map
+
+Megatect separates five concerns that are often mixed together:
+
+| Concern | Purpose | Primary outputs |
+| --- | --- | --- |
+| Canonical direction | Discover human-authored product, architecture, ADR, agent, design, operations, and README sources. | `canonical-sources.json` |
+| Static structure | Inventory files, imports, systems, hubs, cycles, and boundary violations. | `inventory.json`, `architecture-index.json`, `boundary-report.json`, `scorecard.*` |
+| Operational structure | Detect repo-declared runtime units, env/config keys, backing services, deployment descriptors, telemetry, state surfaces, and optional local process evidence. | `operational-inventory.json`, `operational-topology.*`, `operational-scorecard.*`, `runtime-probe.json` |
+| Recommendation support | Produce evidence-backed pattern fit, remediation batches, governance proposals, amendments, and ADRs. | `pattern-fit.json`, `remediation-batches.*`, `governance-proposal.md`, `architecture-amendment.*`, ADR files |
+| Agent context reuse | Pack compact architecture context and classify drift before future sessions rely on it. | `CONTEXT.md`, `context-manifest.json`, freshness reports |
+
+Megatect treats generated output as evidence. Human-authored `ARCHITECTURE.md`, product docs, and accepted ADRs remain canonical until an amendment or governance proposal is explicitly reviewed and promoted.
 
 ## Install
 
@@ -138,8 +155,6 @@ REPO=/path/to/your/repo
 OUT=/tmp/megatect-output
 mkdir -p "$OUT/architecture" "$OUT/architecture-graphs"
 ```
-
-Create an inventory:
 
 Discover canonical product and architecture sources:
 
@@ -224,6 +239,17 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_remediation_batches.py \
   --operational-scorecard "$OUT/architecture/operational-scorecard.json" \
   --json-out "$OUT/architecture/remediation-batches.json" \
   --md-out "$OUT/architecture/remediation-batches.md"
+```
+
+Generate a governance proposal when repeated findings should become agent-facing architecture policy:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_governance_proposal.py \
+  --repo "$REPO" \
+  --boundary "$OUT/architecture/boundary-report.json" \
+  --scorecard "$OUT/architecture/scorecard.json" \
+  --operational-scorecard "$OUT/architecture/operational-scorecard.json" \
+  --out "$OUT/architecture/governance-proposal.md"
 ```
 
 Optionally run read-only runtime probes. These are opt-in and do not connect to databases, cloud accounts, or secrets by default:
@@ -315,6 +341,8 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_adr.py check "$REPO"/docs
 
 | Script | Purpose | Main inputs | Main outputs | Example |
 | --- | --- | --- | --- | --- |
+| `scripts/architecture_canonical_sources.py` | Discover human-authored product, architecture, ADR, agent, design, operations, README, and supporting sources with precedence and hashes. | Repo root, optional `--out`, optional `--self-test`. | `canonical-sources.json`. | `python3 scripts/architecture_canonical_sources.py "$REPO" --out "$OUT/architecture/canonical-sources.json"` |
+| `scripts/architecture_evidence.py` | Shared evidence-record primitives for confidence, status, provenance, counter-evidence, and missing evidence. | `--example` or `--self-test`. | Example evidence JSON or self-test output. | `python3 scripts/architecture_evidence.py --example` |
 | `scripts/architecture_inventory.py` | Build a lightweight architecture inventory. | Repo root, optional `--out`. | `inventory.json`. | `python3 scripts/architecture_inventory.py "$REPO" --out "$OUT/architecture/inventory.json"` |
 | `scripts/architecture_diagrams.py` | Generate dependency graph sources and index files. | Repo root, optional `--out`, `--systems-root`, `--no-render`, `--self-test`. | `architecture-index.json`, `.dot`, `.mmd`, optional rendered files. | `python3 scripts/architecture_diagrams.py "$REPO" --out "$OUT/architecture-graphs" --no-render` |
 | `scripts/architecture_boundary_check.py` | Check cycles and boundary violations from graph evidence. | Repo root, `--index`, optional `--config`, optional `--out`. | `boundary-report.json` plus console summary. | `python3 scripts/architecture_boundary_check.py "$REPO" --index "$OUT/architecture-graphs/architecture-index.json" --out "$OUT/architecture/boundary-report.json"` |
@@ -326,9 +354,10 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_adr.py check "$REPO"/docs
 | `scripts/architecture_remediation_batches.py` | Generate ordered cleanup batches from static and operational evidence. | Static scorecard, boundary report, operational scorecard. | `remediation-batches.json`, `.md`. | `python3 scripts/architecture_remediation_batches.py --scorecard "$OUT/architecture/scorecard.json" --boundary "$OUT/architecture/boundary-report.json" --operational-scorecard "$OUT/architecture/operational-scorecard.json"` |
 | `scripts/architecture_governance_proposal.py` | Convert repeated findings into a proposed canonical policy and ratchet plan. | Repo root, boundary report, scorecards. | `governance-proposal.md`. | `python3 scripts/architecture_governance_proposal.py --repo "$REPO" --boundary "$OUT/architecture/boundary-report.json" --scorecard "$OUT/architecture/scorecard.json" --operational-scorecard "$OUT/architecture/operational-scorecard.json" --out "$OUT/architecture/governance-proposal.md"` |
 | `scripts/architecture_runtime_probe.py` | Optional read-only runtime probe for local processes and Docker state. | Repo root plus explicit probe flags. | `runtime-probe.json`. | `python3 scripts/architecture_runtime_probe.py "$REPO" --local-processes --out "$OUT/architecture/runtime-probe.json"` |
-| `scripts/architecture_context_pack.py` | Pack generated evidence into canonical repo context. | Repo root plus inventory, graph index, scorecard, boundary report, and pattern-fit paths. | `CONTEXT.md`, `context-manifest.json`. | `python3 scripts/architecture_context_pack.py --repo "$REPO" --inventory "$OUT/architecture/inventory.json" --index "$OUT/architecture-graphs/architecture-index.json" --scorecard "$OUT/architecture/scorecard.json" --boundary "$OUT/architecture/boundary-report.json" --pattern-fit "$OUT/architecture/pattern-fit.json" --out "$OUT/architecture/CONTEXT.md" --manifest "$OUT/architecture/context-manifest.json"` |
+| `scripts/architecture_context_pack.py` | Pack canonical direction plus generated evidence into compact reusable architecture context. | Repo root plus inventory, graph index, scorecard, boundary report, pattern-fit, optional canonical and operational artifacts. | `CONTEXT.md`, `context-manifest.json`. | `python3 scripts/architecture_context_pack.py --repo "$REPO" --inventory "$OUT/architecture/inventory.json" --index "$OUT/architecture-graphs/architecture-index.json" --scorecard "$OUT/architecture/scorecard.json" --boundary "$OUT/architecture/boundary-report.json" --pattern-fit "$OUT/architecture/pattern-fit.json" --canonical-sources "$OUT/architecture/canonical-sources.json" --out "$OUT/architecture/CONTEXT.md" --manifest "$OUT/architecture/context-manifest.json"` |
 | `scripts/architecture_context_check.py` | Classify whether canonical context is fresh enough to use. | Repo root and `--manifest`. | Console freshness state, optional JSON report. | `python3 scripts/architecture_context_check.py "$REPO" --manifest "$OUT/architecture/context-manifest.json"` |
-| `scripts/architecture_context_bootstrap.py` | Run inventory, graphs, boundaries, scorecard, pattern fit, and context pack. | Repo root, optional output dirs. | Full Megatect artifact set. | `python3 scripts/architecture_context_bootstrap.py "$REPO" --out "$OUT/architecture" --graphs-out "$OUT/architecture-graphs"` |
+| `scripts/architecture_context_bootstrap.py` | Run canonical-source discovery, inventory, graphs, boundaries, scorecard, pattern fit, operational analysis, remediation batches, and context pack. | Repo root, optional output dirs, optional boundary config, optional `--render`. | Full Megatect artifact set. | `python3 scripts/architecture_context_bootstrap.py "$REPO" --out "$OUT/architecture" --graphs-out "$OUT/architecture-graphs"` |
+| `scripts/architecture_amendment.py` | Generate non-destructive architecture amendments and optionally promote accepted changes with hash validation. | Repo root, canonical sources, inventory, graph index, pattern fit, promotion flags. | `architecture-amendment.json`, `.md`, optional canonical-file patch. | `python3 scripts/architecture_amendment.py "$REPO" --canonical-sources "$OUT/architecture/canonical-sources.json" --json-out "$OUT/architecture/architecture-amendment.json" --md-out "$OUT/architecture/architecture-amendment.md"` |
 | `scripts/architecture_context_hook.py` | Install optional post-commit freshness warning hook. | `install --repo`, optional `--force`. | `.git/hooks/post-commit`. | `python3 scripts/architecture_context_hook.py install --repo "$REPO"` |
 | `scripts/architecture_adr.py` | Create or check concise ADRs. | `create` or `check` subcommand. | ADR markdown files or validation output. | `python3 scripts/architecture_adr.py create "Decision title" --context "..." --decision "..." --consequences "..." --dir docs/adr` |
 
@@ -336,6 +365,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_adr.py check "$REPO"/docs
 
 Common output files:
 
+- `docs/architecture/canonical-sources.json`: discovered canonical, instructional, supporting, and generated source metadata with precedence and content hashes.
 - `docs/architecture/inventory.json`: repository inventory and detected stack signals.
 - `docs/architecture-graphs/architecture-index.json`: graph index used by boundary checks and scorecards.
 - `docs/architecture-graphs/whole-repo.dot`: whole-repo dependency graph in DOT format.
@@ -349,8 +379,11 @@ Common output files:
 - `docs/architecture/operational-topology.json` and `.mmd`: operational topology view.
 - `docs/architecture/operational-scorecard.json` and `.md`: operational architecture risk scorecard.
 - `docs/architecture/remediation-batches.json` and `.md`: ordered static and operational cleanup batches.
+- `docs/architecture/governance-proposal.md`: proposed agent-facing architecture policy and ratchet plan generated from repeated findings.
+- `docs/architecture/architecture-amendment.json` and `.md`: proposed canonical architecture renewal when accepted direction and generated evidence diverge.
 - `docs/architecture/CONTEXT.md`: compact canonical architecture context for future agent sessions.
 - `docs/architecture/context-manifest.json`: provenance and source-hash metadata used by freshness checks.
+- `docs/architecture/runtime-probe.json`: optional local process/Docker runtime evidence when explicitly requested.
 - `docs/adr/*.md`: Architecture Decision Records created by the ADR helper.
 
 When testing a dirty repo, write outputs to `/tmp` or another scratch path so generated evidence does not mix with unrelated work:
@@ -390,6 +423,16 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/architecture_boundary_check.py "$REPO"
 
 Use a config when a repo has explicit allowed or forbidden system boundaries. Without a config, the script still reports general cycles and deep cross-system imports from the graph index.
 
+## Governance And Amendments
+
+Megatect can help turn repeated findings into architecture rules, but it does not silently rewrite canonical files.
+
+Use `architecture_governance_proposal.py` when a repo keeps recreating the same architecture debt, such as new routes importing implementation files, tools bypassing public facades, or platform code living in an unclear shared bucket. The output should be reviewed before editing `ARCHITECTURE.md`, `AGENTS.md`, `docs/architecture/AGENT_ARCHITECTURE_GUIDE.md`, `architecture-boundaries.json`, or a boundary ratchet baseline.
+
+Use `architecture_amendment.py` when generated evidence and canonical direction drift. Default output is proposal-only. Promotion requires explicit flags, a target allowlist, the current source hash, and `--write` after reviewing the preview.
+
+Generated proposals are policy candidates. Accepted architecture remains in human-owned canonical files and accepted ADRs.
+
 ## References
 
 Megatect includes concise reference rubrics:
@@ -399,6 +442,7 @@ Megatect includes concise reference rubrics:
 - `references/architecture-best-practices.md`: practical review heuristics synthesized from the source material and the 42 Coffee Cups article.
 - `references/pattern-fit-rubric.md`: decision rubric for accepting or rejecting candidate architecture styles.
 - `references/operational-architecture-research.md`: generalized research and implementation direction for adding operational architecture evidence.
+- `references/canonical-context-research.md`: standards-backed guidance for canonical architecture context, architecture descriptions, ADR status, machine-readable schemas, and non-destructive amendments.
 - `references/source-verification.md`: private local extraction verification notes, supported topics, and explicit non-coverage.
 - `references/source-manifest.md`: provenance notes and local-only source filename expectations.
 
