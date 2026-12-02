@@ -48,6 +48,7 @@ def build(static_scorecard: dict, boundary: dict, operational: dict, amendment: 
             "evidence_count": len(items),
             "verification_command": "rerun architecture_boundary_check.py and compare violation count",
             "items": items[:50],
+            "source_dispositions":sorted({item.get("disposition","investigation_candidate") for item in items}),
         })
     op_findings = operational.get("findings", [])
     for severity in ("critical", "high", "moderate", "low"):
@@ -77,7 +78,7 @@ def build(static_scorecard: dict, boundary: dict, operational: dict, amendment: 
         })
     for batch in batches:
         items=batch.get("items",[])
-        explicit=bool(items) and all(isinstance(x,dict) and x.get("disposition")=="confirmed_policy_violation" for x in items)
+        explicit=bool(items) and (batch.get("source_dispositions")==["confirmed_policy_violation"] if "source_dispositions" in batch else all(isinstance(x,dict) and x.get("disposition")=="confirmed_policy_violation" for x in items))
         batch["disposition"]="confirmed_policy_violation" if explicit else "investigation_candidate"
         batch["expected_reduction_basis"]="count of sampled findings or heuristic signal; not promised defect reduction"
         batch["title"]=("Review " + batch["title"]) if not explicit else batch["title"]

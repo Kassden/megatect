@@ -37,33 +37,8 @@ def rel(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
-GENERATED_NAMES = {
-    "inventory.json", "architecture-index.json", "boundary-report.json", "scorecard.json", "scorecard.md",
-    "pattern-fit.json", "canonical-sources.json", "operational-inventory.json", "operational-topology.json",
-    "operational-inventory.md", "operational-topology.md",
-    "operational-topology.mmd", "operational-scorecard.json", "operational-scorecard.md",
-    "remediation-batches.json", "remediation-batches.md", "architecture-amendment.json", "architecture-amendment.md",
-    "CONTEXT.md", "context-manifest.json",
-}
-
-
-def generated_paths(repo: Path, output_dirs=(), paths=()) -> list[str]:
-    """Exact tool-owned outputs; never exclude a whole documentation directory."""
-    candidates = [repo / "docs/architecture" / name for name in GENERATED_NAMES]
-    candidates.append(repo / "docs/architecture-graphs/architecture-index.json")
-    for directory in output_dirs:
-        directory = Path(directory)
-        if not directory.is_absolute():
-            directory = repo / directory
-        candidates.extend(directory / name for name in GENERATED_NAMES)
-    candidates.extend(Path(path) if Path(path).is_absolute() else repo / path for path in paths if path)
-    result = set()
-    for path in candidates:
-        try:
-            result.add(path.resolve().relative_to(repo.resolve()).as_posix())
-        except ValueError:
-            pass
-    return sorted(result)
+GENERATED_NAMES = architecture_report.GENERATED_NAMES
+generated_paths = architecture_report.generated_paths
 
 
 def iter_hash_files(root: Path, exclusions=None) -> list[Path]:
@@ -95,8 +70,7 @@ def source_files_hash(root: Path, exclusions=None) -> str:
 
 
 def current_canonical_sources(repo: Path, exclusions) -> dict:
-    data = architecture_canonical_sources.discover(repo)
-    data["sources"] = [item for item in data.get("sources", []) if item["path"] not in exclusions]
+    data = architecture_canonical_sources.discover(repo, exclusions=exclusions)
     return data
 
 
@@ -168,18 +142,34 @@ def infer_repo_root(inventory: dict, index: dict, fallback: Path) -> Path:
     return fallback.resolve()
 
 
+def compact(value, depth=0):
+    if depth > 3:
+        return {"omitted_nested_detail":True,"source_report_required":True}
+    if isinstance(value,dict):
+        result={k:compact(v,depth+1) for k,v in list(value.items())[:16] if k not in {"upstream_analysis","selected_sections","sources","items"}}
+        if len(value)>16: result["omitted_keys"]=len(value)-16
+        return result
+    if isinstance(value,list):
+        sample=[compact(v,depth+1) for v in value[:4]]
+        if len(value)>4: sample.append({"omitted_items":len(value)-4,"source_report_required":True})
+        return sample
+    if isinstance(value,str) and len(value)>500: return value[:500]+" [truncated; consult source report]"
+    return value
+
+
 def report_context(lines: list[str], label: str, report: dict) -> None:
     """Keep scanner uncertainty visible when compacting artifacts."""
     method = report.get("methodology", report.get("method", report.get("analysis_contract", report.get("contract"))))
     if not method and "scanner" in report:
         method = {key: report[key] for key in ("scanner", "scope", "algorithm", "exclusions", "limits", "limitations") if key in report}
     if isinstance(method, dict):
-        lines.append(f"- {label} method and source limits: `{json.dumps(method, sort_keys=True)}`")
+        lines.append(f"- {label} method and source limits: `{json.dumps(compact(method), sort_keys=True)}`")
     else:
         lines.append(f"- {label} method/completeness: unknown (legacy or absent metadata); no pass established.")
     for key in ("completeness", "limitations", "incomplete_analysis", "upstream_analysis", "scoring", "score_model"):
         if key in report:
-            lines.append(f"- {label} {key}: `{json.dumps(report[key], sort_keys=True)}`")
+            lines.append(f"- {label} {key}: `{json.dumps(compact(report[key]), sort_keys=True)}`")
+    lines.append("- Compacted view: nested details and long fields are sampled; use source JSON for full method, evidence and omissions.")
     findings = report.get("findings")
     if isinstance(findings, dict) and all(bucket in findings for bucket in architecture_report.BUCKETS):
         buckets = findings
@@ -197,7 +187,7 @@ def report_context(lines: list[str], label: str, report: dict) -> None:
         items = buckets.get(bucket, [])
         lines.append(f"- {label} {bucket}: {len(items)} recorded (empty does not prove absence).")
         for item in first(items, 8):
-            lines.append(f"  - `{json.dumps(item, sort_keys=True)}`")
+            lines.append(f"  - `{json.dumps(compact(item), sort_keys=True)}`")
         if len(items) > 8:
             lines.append(f"  - {len(items) - 8} more; consult source report.")
 

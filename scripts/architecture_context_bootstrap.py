@@ -58,8 +58,9 @@ def main(argv: list[str]) -> int:
     amendment_md = out / "architecture-amendment.md"
     boundary_config = repo / args.boundary_config
 
-    run([sys.executable, str(SCRIPT_DIR / "architecture_canonical_sources.py"), str(repo), "--out", str(canonical_sources)])
-    run([sys.executable, str(SCRIPT_DIR / "architecture_inventory.py"), str(repo), "--out", str(inventory)])
+    scan_exclusions=["--generated-output-dir",str(out),"--generated-output-dir",str(graphs_out)]
+    run([sys.executable, str(SCRIPT_DIR / "architecture_canonical_sources.py"), str(repo), "--out", str(canonical_sources),*scan_exclusions])
+    run([sys.executable, str(SCRIPT_DIR / "architecture_inventory.py"), str(repo), "--out", str(inventory),*scan_exclusions])
     diagram_cmd = [sys.executable, str(SCRIPT_DIR / "architecture_diagrams.py"), str(repo), "--out", str(graphs_out)]
     diagram_cmd.extend(["--max-cycles", str(args.max_cycles), "--max-cycle-length", str(args.max_cycle_length),
                         "--cycle-work-limit", str(args.cycle_work_limit)])
@@ -91,7 +92,7 @@ def main(argv: list[str]) -> int:
         "--md-out",
         str(amendment_md),
     ])
-    run([sys.executable, str(SCRIPT_DIR / "architecture_operational_inventory.py"), str(repo), "--out", str(operational_inventory)])
+    run([sys.executable, str(SCRIPT_DIR / "architecture_operational_inventory.py"), str(repo), "--out", str(operational_inventory),*scan_exclusions])
     run([
         sys.executable,
         str(SCRIPT_DIR / "architecture_operational_topology.py"),
