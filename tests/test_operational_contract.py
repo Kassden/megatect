@@ -31,6 +31,14 @@ class OperationalContractTests(unittest.TestCase):
             self.assertEqual(item["disposition"], "investigation_candidate")
             self.assertEqual(item["production_status"], "unverified")
 
+    def test_package_imports_work_in_isolated_python(self):
+        import subprocess
+        import sys
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]
+        result=subprocess.run([sys.executable,'-c','from scripts import architecture_operational_inventory, architecture_operational_topology, architecture_operational_scorecard'],cwd=root,text=True,capture_output=True)
+        self.assertEqual(0,result.returncode,result.stderr)
+
     def test_multiple_db_keys_are_ambiguity_not_critical_duplicate(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

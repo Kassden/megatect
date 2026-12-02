@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).parent))
 
 from architecture_operational_inventory import declaration, method_markdown, report_metadata
 
