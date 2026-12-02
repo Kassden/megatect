@@ -8,6 +8,11 @@ import json
 import re
 import tempfile
 from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).parent))
+def generated_paths(*args, **kwargs):
+    from architecture_report import generated_paths as shared_generated_paths
+    return shared_generated_paths(*args, **kwargs)
 
 SKIP_DIRS = {".mega", ".megatect", ".git", ".hg", ".next", ".turbo", ".venv", "__pycache__", "build", "coverage", "dist", "node_modules", "target", "venv", "local-sources"}
 TEXT_LIMIT = 80000
@@ -41,7 +46,7 @@ def rel(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
-def iter_files(root: Path) -> list[Path]:
+def iter_files(root: Path, exclusions=()) -> list[Path]:
     files = []
     for path in root.rglob("*"):
         if not path.is_file():
@@ -52,7 +57,8 @@ def iter_files(root: Path) -> list[Path]:
             continue
         if any(part in SKIP_DIRS for part in parts):
             continue
-        files.append(path)
+        if rel(path,root) not in exclusions:
+            files.append(path)
     return sorted(files)
 
 
@@ -174,6 +180,16 @@ def report_metadata(scanner: str, scope: dict, algorithm: dict, exclusions=None,
     return {**metadata, "methodology": method}
 
 
+def upstream_summary(data):
+    method=data.get("methodology",{})
+    incomplete=data.get("incomplete_analysis",[])
+    return {"scanner":method.get("scanner","unknown"),"scope":method.get("scope","unknown"),
+            "exclusions":method.get("exclusions",[]),"limits":method.get("limits",{}),
+            "completeness":method.get("completeness","unknown"),"incomplete_count":len(incomplete),
+            "incomplete_sample":incomplete[:4],"omitted_incomplete":max(0,len(incomplete)-4),
+            "full_detail":"consult upstream source artifact; summary is bounded"}
+
+
 def method_markdown(data: dict) -> list[str]:
     """Render the same machine-readable contract and upstream coverage in Markdown."""
     fields = {key: data[key] for key in ("methodology", "completeness", "limitations", "upstream_analysis", "confirmed_policy_violations", "investigation_candidates", "false_positives", "incomplete_analysis") if key in data}
@@ -185,7 +201,7 @@ def declaration(item: dict) -> dict:
             "runtime_status": "unverified", "interpretation": "Static fact only; does not establish deployment, reachability, ownership or health."}
 
 
-def collect_files(root: Path) -> dict:
+def collect_files(root: Path, exclusions=()) -> dict:
     runtime_units = []
     deployment = []
     config_sources = []
@@ -198,7 +214,7 @@ def collect_files(root: Path) -> dict:
     skipped = []
     incomplete = []
 
-    for path in iter_files(root):
+    for path in iter_files(root,exclusions):
         r = rel(path, root)
         kind = file_kind(path, root)
         text = ""
@@ -268,9 +284,9 @@ def dedupe(items: list[dict], keys: tuple[str, ...]) -> list[dict]:
     return sorted(out, key=lambda item: json.dumps(item, sort_keys=True))
 
 
-def detect(root: Path) -> dict:
+def detect(root: Path, generated_output_dirs=()) -> dict:
     package, script_units, script_deploy, package_backing = collect_package(root)
-    data = collect_files(root)
+    data = collect_files(root,generated_paths(root,generated_output_dirs))
     data["runtime_units"] = dedupe(script_units + data["runtime_units"], ("id", "source", "kind"))
     data["deployment_descriptors"] = dedupe(script_deploy + data["deployment_descriptors"], ("kind", "source", "name"))
     data["backing_services"] = dedupe(package_backing + data["backing_services"], ("kind", "source"))
@@ -285,7 +301,7 @@ def detect(root: Path) -> dict:
     if (root / "package.json").exists() and not isinstance(package.get("scripts", {}), dict):
         incomplete.append({"reason": "unsupported_package_scripts", "source": "package.json"})
     return {
-        **report_metadata("architecture_operational_inventory", {"root": str(root), "coverage": data["scan_coverage"], "kind": "static_repository", "enumeration": "Sorted Path.rglob files excluding matching path components; no file count cap. Not a compiler-complete or production inventory."},
+        **report_metadata("architecture_operational_inventory", {"root": str(root), "coverage": {key:len(value) for key,value in data["scan_coverage"].items()}, "kind": "static_repository", "enumeration": "Sorted Path.rglob files excluding matching path components; no file count cap. Not a compiler-complete or production inventory."},
             {"description": "Path/name heuristics plus regex text matching; declarations and co-occurrence are not running services. Root package.json is parsed separately in full for scripts and dependencies.",
              "text_suffixes": sorted(TEXT_SUFFIXES), "deployment_names": sorted(DEPLOYMENT_NAMES),
              "runtime_regex": RUNTIME_RE.pattern, "env_assignment_regex": ENV_ASSIGN_RE.pattern,
@@ -342,6 +358,7 @@ def main() -> int:
     parser.add_argument("root", nargs="?", default=".")
     parser.add_argument("--out", default="docs/architecture/operational-inventory.json")
     parser.add_argument("--md-out", default=None, help="Markdown path; defaults to the JSON output with .md suffix")
+    parser.add_argument("--generated-output-dir",action="append",default=[])
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:

@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).parent))
 
-from architecture_operational_inventory import declaration, method_markdown, report_metadata
+from architecture_operational_inventory import declaration, method_markdown, report_metadata, upstream_summary
 
 MERMAID_EDGE_LIMIT = 120
 
@@ -62,7 +62,7 @@ def build(inv: dict, probe: dict) -> dict:
             exclusions=["No live probes executed by this scanner", "No production verification", "No environment values or target identities resolved"],
             limits={"mermaid_edge_cap": MERMAID_EDGE_LIMIT, "json_edges": "uncapped", "total_edges": len(edges), "rendered_edges": min(len(edges), MERMAID_EDGE_LIMIT), "omitted_edges": max(0, len(edges) - MERMAID_EDGE_LIMIT)},
             incomplete=incomplete, findings=candidates),
-        "upstream_analysis": {"inventory": {key: inv.get(key, "not supplied") for key in ("methodology", "completeness", "incomplete_analysis")}},
+        "upstream_analysis": {"inventory": upstream_summary(inv)},
         "schema_version": 1,
         "root": inv.get("root") or probe.get("root", ""),
         "views": {

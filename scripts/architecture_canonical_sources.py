@@ -10,8 +10,10 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
+sys.path.insert(0,str(Path(__file__).parent))
+from architecture_report import generated_paths, contract, dispositions
 
-SKIP_DIRS = {".git", ".hg", ".next", ".turbo", ".venv", "__pycache__", "build", "coverage", "dist", "node_modules", "target", "venv", "docs/architecture", "docs/architecture-graphs"}
+SKIP_DIRS = {".git", ".hg", ".next", ".turbo", ".venv", "__pycache__", "build", "coverage", "dist", "node_modules", "target", "venv", ".mega", ".megatect"}
 DOC_SUFFIXES = {".md", ".mdx", ".rst", ".txt"}
 ROOT_CANONICAL = {
     "PRODUCT.md": ("product", "canonical", 100),
@@ -39,10 +41,11 @@ def should_skip(path: Path, root: Path) -> bool:
     return any(part in SKIP_DIRS for part in parts) or any(joined.startswith(skip + "/") for skip in SKIP_DIRS if "/" in skip)
 
 
-def iter_docs(root: Path) -> list[Path]:
+def iter_docs(root: Path, exclusions=None) -> list[Path]:
+    exclusions=set(generated_paths(root) if exclusions is None else exclusions)
     files: list[Path] = []
     for path in root.rglob("*"):
-        if path.is_file() and path.suffix.lower() in DOC_SUFFIXES and not should_skip(path, root):
+        if path.is_file() and path.suffix.lower() in DOC_SUFFIXES and not should_skip(path, root) and rel(path,root) not in exclusions:
             files.append(path)
     return sorted(files, key=lambda p: rel(p, root).lower())
 
@@ -113,10 +116,10 @@ def classify(path: Path, root: Path) -> tuple[str, str, int, str]:
     return "other-doc", "supporting", 20, "documentation file"
 
 
-def discover(root: Path) -> dict[str, Any]:
+def discover(root: Path, generated_output_dirs=(), exclusions=None) -> dict[str, Any]:
     root = root.resolve()
     sources: list[dict[str, Any]] = []
-    for path in iter_docs(root):
+    for path in iter_docs(root, generated_paths(root,generated_output_dirs) if exclusions is None else exclusions):
         kind, authority, precedence, rationale = classify(path, root)
         headings, sections = headings_and_sections(path)
         status = adr_status(path) if kind == "adr" else "current"
@@ -137,6 +140,8 @@ def discover(root: Path) -> dict[str, Any]:
     conflicts = detect_conflicts(sources)
     return {
         "schema_version": 1,
+        "methodology":contract("canonical-source-discovery",str(root),"filename/ADR-status authority ranking and bounded heading extraction; coexisting same-kind claims are conflict candidates, not verified contradictions",sorted(SKIP_DIRS)+["Exact generated outputs in configured directories; generated graph .mmd/.dot/.svg"],{"headings":40,"sections":10,"chars_per_section":900,"generated_output_dirs":[str(d) for d in generated_output_dirs]},["Authority conventions and potential conflicts require source review; no runtime validation"]),
+        "findings":dispositions([{"disposition":"investigation_candidate",**c} for c in conflicts],["Document discovery is not proof of contradiction, policy violation or production state"]),
         "repo_root": str(root),
         "sources": sources,
         "conflicts": conflicts,
@@ -198,6 +203,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo", nargs="?", default=".")
     parser.add_argument("--out", default="docs/architecture/canonical-sources.json")
+    parser.add_argument("--generated-output-dir",action="append",default=[])
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.self_test:
@@ -208,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     if not root.exists():
         print(f"repo does not exist: {root}", file=sys.stderr)
         return 2
-    data = discover(root)
+    data = discover(root,args.generated_output_dir)
     out = Path(args.out)
     if not out.is_absolute():
         out = root / out

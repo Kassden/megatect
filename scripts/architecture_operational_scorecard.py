@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).parent))
 
-from architecture_operational_inventory import method_markdown, report_metadata
+from architecture_operational_inventory import method_markdown, report_metadata, upstream_summary
 
 WEIGHTS = {"critical": 8, "high": 4, "moderate": 2, "low": 1}
 THRESHOLDS = {"low": {"min": 0, "max": 2}, "moderate": {"min": 3, "max": 7},
@@ -104,7 +104,7 @@ def score(inv: dict, topology: dict) -> dict:
             exclusions=["No production checks", "No database value or identity comparison", "No operational policy authority inferred", "Absence of a regex match does not prove feature absence"],
             limits={"input_scope": "Only supplied artifacts; regex, text truncation and topology Mermaid limits are retained in upstream_analysis", "findings": "uncapped", "scoring": "Additive candidates can overlap and are not independent verified failures."},
             incomplete=incomplete, findings=findings),
-        "upstream_analysis": {name: {key: value.get(key, "not supplied") for key in ("methodology", "completeness", "incomplete_analysis", "upstream_analysis")} for name, value in (("inventory", inv), ("topology", topology))},
+        "upstream_analysis": {name: upstream_summary(value) for name, value in (("inventory", inv), ("topology", topology))},
         "score_model": {"nature": "structural_heuristic", "verified_defect_score": False, "weights": WEIGHTS,
                         "thresholds": THRESHOLDS, "contributions": [{"finding_id": item["id"], "severity": item["severity"], "points": item["score_contribution"], "disposition": item["disposition"]} for item in findings]},
         "schema_version": 1,
