@@ -121,6 +121,7 @@ completeness and evidence boundary. Compare counts only under matching contracts
 
 | Result | Count unit and algorithm | Bounds and exclusions |
 | --- | --- | --- |
+| Canonical sources | Filename and ADR-status ranking, source hashes and same-kind claim candidates | First 40 headings, 10 sections, 900 characters per section; generated outputs excluded before discovery |
 | Source inventory | Files, path-pattern route/worker/schema candidates, manifest and import/config references | First 20000 text characters; docs list 200; build/dependency/VCS/task artifacts excluded |
 | Dependency graph | Unique resolved file edges; system groups; directed simple-cycle samples | Python and JS/TS suffixes only; import declarations and kinds separate from deduplicated edges; three search bounds; top 20 hubs |
 | Boundary policy | Matching configured rules per static declaration; advisory naming candidates separately | Supplied graph coverage inherited; optional dependency-kind filter; bounded policy-graph cycle samples; CLI displays first 50 confirmed matches |
@@ -141,8 +142,8 @@ Missing metadata is unknown, even if an input report contains a numeric score.
 
 The manifest contains exact generated-output exclusions and per-file source
 hashes. Generated context/manifest/report files, including custom output paths,
-are excluded from source freshness checks; arbitrary authored docs/policies in
-the same directories remain included. Task/runtime output directories `.mega`
+are excluded from source freshness checks and from scanner inputs before discovery or conflict generation; arbitrary authored docs/policies in
+the same directories remain included. Generated graph filenames with .mmd/.dot/.svg extensions are also excluded; source files with similar names are preserved. Task/runtime output directories `.mega`
 and `.megatect` and usual dependency/build/VCS directories are excluded.
 Canonical authored sources retain independent hashes. Regeneration cannot make
 itself stale; source edits, additions and deletions still invalidate the snapshot.
