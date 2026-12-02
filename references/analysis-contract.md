@@ -103,6 +103,8 @@ list their dependency kinds. No runtime impact is inferred from a static cycle.
 settings and emitted code determine actual loading. Mixed named imports retain a
 runtime edge. Python `TYPE_CHECKING` guards are recognized in common forms; Python
 symbol binding, arbitrary guards and dynamic execution are not evaluated.
+Imported Python submodule candidates carry unresolved binding status; those edges
+and cycles that depend on them cannot confirm policy violations.
 
 JS/TS extraction is lexical and Python extraction uses AST. Comment/string tokens
 are not executable import statements. Known limitations include template
