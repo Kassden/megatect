@@ -114,3 +114,25 @@ Inspect the repository before judging it. Prefer the canonical context pack when
 - Read `references/operational-architecture-research.md` when extending Megatect beyond static architecture into runtime topology, process ownership, env/backing-service target checks, queue/worker health, telemetry, rollout safety, and capability ownership.
 - Read `references/source-verification.md` when making provenance claims, separating book-verified static architecture guidance from Megatect's practical deterministic tooling and non-covered operational architecture gaps.
 - Read `references/source-manifest.md` only when verifying provenance or maintaining the public repo; do not vendor PDFs or long excerpts.
+
+## Analysis certainty and bounded coverage
+
+Read `references/analysis-contract.md` before interpreting scanner counts or
+promoting findings. Always preserve four dispositions: confirmed policy violations,
+investigation candidates, false positives and incomplete analysis. Only explicit
+configured policy matches confirm a boundary violation. Specialized public entry
+points and module grouping belong in explicit project config, not inferred law.
+
+Never present `len(cycles)` as a total. Read `cycle_analysis` for caps, length/work
+bounds, truncation and whether its resolved-graph total is known. Expose the
+`--max-cycles`, `--max-cycle-length`, `--cycle-work-limit` and `--analysis-config`
+options when a different scope is needed. Separate runtime-capable, type-only and
+re-export dependencies; keep unresolved imports and unsupported resolution visible.
+
+Describe score inputs and thresholds as structural heuristics, never verified
+defects. Service references, deployment descriptors and multiple database key names
+cannot prove running services, duplicate databases or production incidents. Quote
+scanner scope, exclusions, algorithms and sampling limits when comparing counts.
+Legacy/missing coverage is unknown, never a clean pass. Read back the final context
+and underlying JSON to ensure compaction preserved those limitations. Generated
+outputs must not enter their own source freshness hashes.
