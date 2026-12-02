@@ -99,7 +99,7 @@ def import_records(path: Path) -> tuple[list[dict], list[str]]:
                 if pos+1 < len(statement) and quoted(statement[pos+1]):
                     spec = statement[pos+1][1:-1]
                     clause = statement[:pos]
-                    only_types = bool(clause and clause[0] == "type")
+                    only_types = bool(len(clause)>1 and clause[0] == "type" and clause[1] != ",")
                     if clause and clause[0] == "{" and clause[-1] == "}":
                         groups = " ".join(clause[1:-1]).split(",")
                         only_types = all(g.strip().startswith("type ") and not g.strip().startswith("type as ") for g in groups if g.strip())
