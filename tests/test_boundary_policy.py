@@ -36,6 +36,16 @@ class BoundaryPolicyTests(unittest.TestCase):
         result=boundary.report(index,{'acyclic':True,'dependency_kinds':['runtime']})
         self.assertFalse(any(v['type']=='cycle' for v in result['violations']))
 
+    def test_candidate_python_binding_does_not_confirm_policy(self):
+        index=self.index()
+        index['edge_details'][0]['resolution_status']='candidate'
+        index['edges'].append(['src/b/client.ts','src/a/index.ts'])
+        index['edge_details'].append({'src':'src/b/client.ts','dst':'src/a/index.ts','kind':'runtime'})
+        config={'acyclic':True,'module_exports':{'b':[]},'forbidden_imports':[{'from':'src/a/**','to':'src/b/**'}]}
+        result=boundary.report(index,config)
+        self.assertEqual([],result['violations'])
+        self.assertTrue(any(v.get('binding_uncertain') for v in result['findings']['investigation_candidates']))
+
     def test_missing_input_never_complete(self):
         result=boundary.report({}, {})
         self.assertTrue(result['findings']['incomplete_analysis'])

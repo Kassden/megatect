@@ -397,7 +397,7 @@ def generate(root: Path, out: Path, system_root: Path | None = None, render: boo
                     if sub and sub != dst:
                         sub_id=node_id(sub,root)
                         file_edges.add((src_id,sub_id))
-                        details.append({"src":src_id,"dst":sub_id,**record,"specifier":sub_spec,"resolution_basis":"Python imported submodule candidate; binding not executed"})
+                        details.append({"src":src_id,"dst":sub_id,**record,"specifier":sub_spec,"resolution_status":"candidate", "resolution_basis":"Python imported submodule candidate; binding not executed"})
                         sub_system=classify_file(sub,root,system_root,config)
                         if src_system != sub_system:
                             system_edges.add((src_system,sub_system))

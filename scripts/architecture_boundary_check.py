@@ -92,7 +92,7 @@ def report(index: dict, config: dict) -> dict:
             continue
         for rule in config.get("forbidden_imports",[]):
             if matches(src,rule.get("from","")) and matches(dst,rule.get("to","")):
-                findings.append({"type":"forbidden-import","src":src,"dst":dst,"dependency_kind":kind,"rule":json.dumps(rule),"disposition":"confirmed_policy_violation","evidence_basis":"configured rule matched resolved static import; not a runtime defect"})
+                findings.append({"type":"forbidden-import","src":src,"dst":dst,"dependency_kind":kind,"rule":json.dumps(rule),"disposition":"investigation_candidate" if edge.get("resolution_status")=="candidate" else "confirmed_policy_violation","evidence_basis":"candidate target binding unresolved" if edge.get("resolution_status")=="candidate" else "configured rule matched resolved static import; not a runtime defect"})
         src_system,dst_system=system_for(src,systems),system_for(dst,systems)
         if src_system and dst_system and src_system != dst_system:
             explicit,_=export_entries(dst_system,config)
@@ -101,7 +101,7 @@ def report(index: dict, config: dict) -> dict:
             if not public or (explicit and not heuristic_public):
                 findings.append({"type":"deep-cross-boundary-import","src":src,"dst":dst,"dependency_kind":kind,
                                  "rule":f"{dst_system} public entrypoint",
-                                 "disposition":"false_positive" if public else ("confirmed_policy_violation" if explicit else "investigation_candidate"),
+                                 "disposition":"false_positive" if public else ("confirmed_policy_violation" if explicit and edge.get("resolution_status")!="candidate" else "investigation_candidate"),
                                  "evidence_basis":"explicit export policy permits specialized entrypoint; index-only heuristic rejected" if public else ("configured export policy excludes target" if explicit else "index-only convention is not an approved export policy")})
     # Recompute policy graph when semantic filtering is requested; old indices remain unknown.
     selected={(e["src"],e["dst"]) for e in details if e.get("kind","unknown") in allowed_kinds}
@@ -110,8 +110,12 @@ def report(index: dict, config: dict) -> dict:
     sampled=analysis.pop("cycles")
     for cycle in sampled:
         kinds=sorted({e.get("kind","unknown") for e in details if (e["src"],e["dst"]) in set(zip(cycle,cycle[1:]+cycle[:1]))})
+        pairs=set(zip(cycle,cycle[1:]+cycle[:1]))
+        certain_pairs={(e["src"],e["dst"]) for e in details if e.get("kind","unknown") in allowed_kinds and e.get("resolution_status")!="candidate"}
+        binding_uncertain=not pairs.issubset(certain_pairs)
         findings.append({"type":"cycle","src":" -> ".join(cycle),"dst":cycle[0],"rule":"acyclic dependencies",
-                         "dependency_kinds":kinds,"disposition":"confirmed_policy_violation" if config.get("acyclic") is True else "investigation_candidate",
+                         "dependency_kinds":kinds,"disposition":"confirmed_policy_violation" if config.get("acyclic") is True and not binding_uncertain else "investigation_candidate",
+                         "binding_uncertain":binding_uncertain,
                          "evidence_basis":"resolved static cycle; runtime loading and impact unverified"})
     incomplete=list(index.get("coverage",{}).get("limitations",[]))+analysis["reasons"]
     if not index.get("coverage"):
