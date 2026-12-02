@@ -13,8 +13,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import architecture_canonical_sources  # noqa: E402
 import architecture_evidence  # noqa: E402
+from architecture_report import contract, dispositions, generated_paths
 
-SKIP_DIRS = {".git", "node_modules", ".next", "dist", "build", "target", ".venv", "venv", "__pycache__"}
+SKIP_DIRS = {".mega", ".megatect", ".git", "node_modules", ".next", "dist", "build", "target", ".venv", "venv", "__pycache__"}
 INTEGRATION_RE = re.compile(
     r"\b(vercel|supabase|stripe|resend|openai|anthropic|cloudflare|s3|aws|gcp|azure|postgres|redis|qdrant|pinecone|influx|tailscale)\b",
     re.I,
@@ -39,7 +40,7 @@ INTEGRATION_PACKAGES = {
 }
 
 
-def iter_files(root: Path) -> list[Path]:
+def iter_files(root: Path, exclusions=()) -> list[Path]:
     out = []
     for path in root.rglob("*"):
         try:
@@ -48,7 +49,7 @@ def iter_files(root: Path) -> list[Path]:
             continue
         if any(part in SKIP_DIRS for part in rel.parts):
             continue
-        if path.is_file():
+        if path.is_file() and rel.as_posix() not in exclusions:
             out.append(path)
     return sorted(out)
 
@@ -124,8 +125,9 @@ def is_runtime_evidence_file(path_rel: str) -> bool:
     )
 
 
-def detect(root: Path) -> dict[str, object]:
-    files = iter_files(root)
+def detect(root: Path, generated_output_dirs=()) -> dict[str, object]:
+    excluded=generated_paths(root,generated_output_dirs)
+    files = iter_files(root,excluded)
     rels = [rel(p, root) for p in files]
     runtime_rels = [p for p in rels if is_runtime_evidence_file(p)]
     package = read_json(root / "package.json") if (root / "package.json").exists() else {}
@@ -203,11 +205,15 @@ def detect(root: Path) -> dict[str, object]:
                 [architecture_evidence.source(path, "keyword", integration) for path in sorted(keyword_only[integration])],
                 missing_evidence=["manifest dependency", "source import", "runtime configuration"],
             )
+        rec["evidence_scope"]="static reference only; status/confidence do not certify runtime use"
         integration_evidence.append(rec)
 
-    canonical = architecture_canonical_sources.discover(root)
+    canonical = architecture_canonical_sources.discover(root,generated_output_dirs)
 
     return {
+        "schema_version":2,
+        "methodology":contract("source-inventory",str(root),"path conventions, manifest dependencies, import/config regex and keyword references",sorted(SKIP_DIRS)+excluded,{"text_chars_per_file":20000,"docs_reported":200},["Path counts are not services or runtime units; only configured regex/manifests/languages scanned","Text scanning uses first 20000 characters; docs list limited to 200"]),
+        "findings":dispositions(incomplete=["No compiler or deployment/runtime verification; path heuristics may miss or misclassify files"]),
         "root": str(root),
         "files": len(files),
         "stacks": sorted(set(stacks)),
@@ -227,10 +233,11 @@ def detect(root: Path) -> dict[str, object]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", default=".")
+    parser.add_argument("--generated-output-dir",action="append",default=[])
     parser.add_argument("--out", default="architecture-inventory.json")
     args = parser.parse_args()
     root = Path(args.root).resolve()
-    data = detect(root)
+    data = detect(root,args.generated_output_dir)
     out = Path(args.out)
     if not out.is_absolute():
         out = root / out

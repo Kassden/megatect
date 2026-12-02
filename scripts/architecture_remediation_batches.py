@@ -7,6 +7,9 @@ import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).parent))
+from architecture_report import contract, dispositions, markdown_contract
 
 
 def read_json(path: str | None) -> dict:
@@ -31,7 +34,7 @@ def build(static_scorecard: dict, boundary: dict, operational: dict, amendment: 
             "verification_command": "review architecture-amendment.md, resolve human decisions, then rerun context bootstrap",
             "items": amendment.get("amendments", [])[:20],
         })
-    violations = boundary.get("violations", [])
+    violations = boundary.get("violations", []) + boundary.get("findings",{}).get("investigation_candidates",[])
     by_type: dict[str, list[dict]] = defaultdict(list)
     for item in violations:
         by_type[item.get("type", "unknown")].append(item)
@@ -45,6 +48,7 @@ def build(static_scorecard: dict, boundary: dict, operational: dict, amendment: 
             "evidence_count": len(items),
             "verification_command": "rerun architecture_boundary_check.py and compare violation count",
             "items": items[:50],
+            "source_dispositions":sorted({item.get("disposition","investigation_candidate") for item in items}),
         })
     op_findings = operational.get("findings", [])
     for severity in ("critical", "high", "moderate", "low"):
@@ -72,6 +76,13 @@ def build(static_scorecard: dict, boundary: dict, operational: dict, amendment: 
             "verification_command": "rerun architecture_diagrams.py and architecture_scorecard.py",
             "items": static_scorecard.get("recommendations", []),
         })
+    for batch in batches:
+        items=batch.get("items",[])
+        explicit=bool(items) and (batch.get("source_dispositions")==["confirmed_policy_violation"] if "source_dispositions" in batch else all(isinstance(x,dict) and x.get("disposition")=="confirmed_policy_violation" for x in items))
+        batch["disposition"]="confirmed_policy_violation" if explicit else "investigation_candidate"
+        batch["expected_reduction_basis"]="count of sampled findings or heuristic signal; not promised defect reduction"
+        batch["title"]=("Review " + batch["title"]) if not explicit else batch["title"]
+        batch["item_sampling"]={"reported":len(items),"evidence_count":batch["evidence_count"],"limited":len(items)<batch["evidence_count"],"total_defects":None}
     return sorted(batches, key=lambda item: (severity_rank(item["severity"]), -item["expected_reduction"], item["id"]))
 
 
@@ -91,7 +102,9 @@ def markdown(batches: list[dict]) -> str:
             f"- Kind: {batch['kind']}",
             f"- Severity: {batch['severity']}",
             f"- Evidence count: {batch['evidence_count']}",
-            f"- Expected reduction: {batch['expected_reduction']}",
+            f"- Heuristic prioritization signal: {batch['expected_reduction']} ({batch['expected_reduction_basis']})",
+            f"- Disposition: {batch['disposition']}",
+            f"- Item sampling: {batch['item_sampling']}",
             f"- Verification: `{batch['verification_command']}`",
             "",
         ])
@@ -108,9 +121,10 @@ def main() -> int:
     parser.add_argument("--md-out", default="docs/architecture/remediation-batches.md")
     args = parser.parse_args()
     batches = build(read_json(args.scorecard), read_json(args.boundary), read_json(args.operational_scorecard), read_json(args.amendment))
-    data = {"schema_version": 1, "batches": batches}
+    method=contract("remediation-batches","supplied static/operational reports and amendment proposals","heuristic grouping by type/severity; review before engineering change",limits={"amendment_items":20,"static_items_per_batch":50},incomplete=["Inherited bounded scanner coverage; no verified production defect count"])
+    data = {"schema_version": 2, "batches": batches,"methodology":method,"findings":dispositions(batches,method["limitations"])}
     Path(args.json_out).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    Path(args.md_out).write_text(markdown(batches), encoding="utf-8")
+    Path(args.md_out).write_text(markdown(batches)+markdown_contract(method,data["findings"]), encoding="utf-8")
     print(f"wrote {args.json_out} and {args.md_out}: batches={len(batches)}")
     return 0
 

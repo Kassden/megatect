@@ -489,3 +489,23 @@ That command should print nothing in a clean clone.
 ## License
 
 MIT
+
+## Analysis limits and evidence contract
+
+Use `--max-cycles`, `--max-cycle-length` and `--cycle-work-limit` on graph generation
+or context bootstrap to configure bounded cycle samples. `cycle_analysis`
+explicitly reports truncation and unknown totals. A cycle sample is never the
+whole-project cycle count.
+
+`--analysis-config` supports explicit module grouping; `--boundary-config`
+supports specialized module exports and dependency-kind policies. Naming-only
+suspicions are investigation candidates, not confirmed policy violations.
+
+All analysis reports separate confirmed policy violations, investigation
+candidates, rejected false positives and incomplete analysis. Static references
+never establish running services, duplicate databases or production failures.
+Risk scores are explained structural heuristics. Generated reports are excluded
+from source freshness hashes without hiding authored policy in the same folder.
+
+See [the analysis contract](references/analysis-contract.md) for configuration
+examples, field semantics, migration behavior, scanner scopes and sampling limits.

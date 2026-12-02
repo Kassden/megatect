@@ -11,7 +11,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import architecture_context_pack  # noqa: E402
-import architecture_canonical_sources  # noqa: E402
 
 LIGHT_PATTERNS = (
     "package.json",
@@ -116,16 +115,15 @@ def is_doc_or_test(path: str) -> bool:
     )
 
 
-def is_generated_architecture_artifact(path: str) -> bool:
-    lower = path.lower()
-    return lower.startswith("docs/architecture/") or lower.startswith("docs/architecture-graphs/")
+def is_generated_architecture_artifact(path: str, exclusions=None) -> bool:
+    return path in set(architecture_context_pack.generated_paths(Path(".")) if exclusions is None else exclusions)
 
 
 def canonical_hash_delta(root: Path, manifest: dict) -> tuple[bool, list[str]]:
     old_hashes = manifest.get("canonical_source_hashes")
     if old_hashes is None:
         return False, []
-    current = architecture_context_pack.canonical_source_hashes(architecture_canonical_sources.discover(root))
+    current = architecture_context_pack.canonical_source_hashes(architecture_context_pack.current_canonical_sources(root, manifest.get("source_hash_exclusions", architecture_context_pack.generated_paths(root))))
     old = {str(k): str(v) for k, v in dict(old_hashes).items()}
     changed = sorted(set(old) ^ set(current) | {path for path in set(old) & set(current) if old[path] != current[path]})
     return bool(changed), changed
@@ -151,8 +149,14 @@ def classify(root: Path, manifest: dict) -> dict:
     generated_commit = manifest.get("generated_commit", "unknown")
     _, head = git(root, ["rev-parse", "HEAD"])
     changes = changed_files(root, generated_commit)
-    changes = [change for change in changes if not is_generated_architecture_artifact(change["path"])]
-    current_hash = architecture_context_pack.source_files_hash(root)
+    exclusions = manifest.get("source_hash_exclusions", architecture_context_pack.generated_paths(root))
+    changes = [change for change in changes if not is_generated_architecture_artifact(change["path"], exclusions)]
+    current_files = architecture_context_pack.source_file_hashes(root, exclusions)
+    if "source_file_hashes" in manifest:
+        previous = manifest["source_file_hashes"]
+        changes = [{"path": path, "status": "A" if path not in previous else "D" if path not in current_files else "M"}
+                   for path in sorted(set(previous) | set(current_files)) if previous.get(path) != current_files.get(path)]
+    current_hash = architecture_context_pack.source_files_hash(root, exclusions)
     hash_changed = bool(manifest.get("source_files_hash")) and current_hash != manifest.get("source_files_hash")
     canonical_changed, changed_canonical_sources = canonical_hash_delta(root, manifest)
     if not manifest:
@@ -161,19 +165,22 @@ def classify(root: Path, manifest: dict) -> dict:
     elif "canonical_source_hashes" not in manifest:
         state = "needs-light-refresh"
         reasons = ["context manifest lacks canonical source hashes; regenerate to upgrade freshness checks"]
+    elif not manifest.get("source_files_hash"):
+        state = "needs-light-refresh"
+        reasons = ["context manifest lacks source snapshot hash; regenerate before trusting freshness"]
     elif canonical_changed:
         state = "needs-full-refresh"
         reasons = ["canonical product or architecture sources changed"]
-    elif head == generated_commit and not changes and not hash_changed:
+    elif manifest.get("source_files_hash") and not changes and not hash_changed:
         state = "fresh"
-        reasons = ["generated commit matches HEAD and source hash is unchanged"]
+        reasons = ["source snapshot is unchanged (commit availability is not required)"]
     elif any(is_full(change) for change in changes):
         state = "needs-full-refresh"
         reasons = ["source/schema files were added, deleted, moved, or schema files changed"]
     elif any(is_light(change["path"]) for change in changes):
         state = "needs-light-refresh"
         reasons = ["entrypoint, config, dependency, route, env, or schema-adjacent files changed"]
-    elif changes and all(is_doc_or_test(change["path"]) for change in changes):
+    elif changes and all(is_doc_or_test(change["path"]) for change in changes) and not hash_changed:
         state = "usable-with-drift"
         reasons = ["only docs, tests, or media files changed"]
     elif hash_changed:
@@ -208,7 +215,7 @@ def self_test() -> None:
             got = "needs-full-refresh"
         elif any(is_light(change["path"]) for change in changes):
             got = "needs-light-refresh"
-        elif changes and all(is_doc_or_test(change["path"]) for change in changes):
+        elif changes and all(is_doc_or_test(change["path"]) for change in changes) and not hash_changed:
             got = "usable-with-drift"
         elif hash_changed:
             got = "needs-light-refresh"

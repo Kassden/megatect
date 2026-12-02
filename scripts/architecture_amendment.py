@@ -12,6 +12,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 import architecture_canonical_sources  # noqa: E402
+from architecture_report import contract, dispositions, markdown_contract
 
 ALLOWLIST = {"ARCHITECTURE.md", "PRODUCT.md", "PRD.md", "AGENTS.md"}
 
@@ -82,6 +83,8 @@ def propose(repo: Path, canonical: dict, inventory: dict, index: dict, pattern_f
         )
     return {
         "schema_version": 1,
+        "methodology":contract("architecture-amendment","supplied canonical sources, inventory and graph","proposal generation from source status and static observations",limits={"source_summary_chars":600},incomplete=["Proposals are not approved policies; canonical conflict and impact need review"]),
+        "findings":dispositions([{"disposition":"investigation_candidate","type":item.get("type","proposal"),"reason":item.get("reason","proposal requires review")} for item in contradictions], ["Static architecture drift does not establish a production failure"]),
         "repo_root": str(repo),
         "status": "blocked-by-human-decision" if contradictions else "proposal-ready",
         "canonical_sources": [item["path"] for item in sources],
@@ -126,7 +129,7 @@ def render_markdown(data: dict[str, Any]) -> str:
         lines.append(item.get("proposed_text", ""))
         lines.append("```")
         lines.append("")
-    return "\n".join(lines).rstrip() + "\n"
+    return "\n".join(lines).rstrip() + "\n" + markdown_contract(data["methodology"],data["findings"])
 
 
 def write_outputs(data: dict[str, Any], json_out: Path, md_out: Path) -> None:
