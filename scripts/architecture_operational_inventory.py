@@ -369,7 +369,7 @@ def main() -> int:
     out = Path(args.out)
     if not out.is_absolute():
         out = root / out
-    data = detect(root)
+    data = detect(root,args.generated_output_dir)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     md = Path(args.md_out) if args.md_out else out.with_suffix(".md")
