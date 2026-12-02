@@ -13,8 +13,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import architecture_canonical_sources  # noqa: E402
 import architecture_evidence  # noqa: E402
+from architecture_report import contract, dispositions
 
-SKIP_DIRS = {".git", "node_modules", ".next", "dist", "build", "target", ".venv", "venv", "__pycache__"}
+SKIP_DIRS = {".mega", ".megatect", ".git", "node_modules", ".next", "dist", "build", "target", ".venv", "venv", "__pycache__"}
 INTEGRATION_RE = re.compile(
     r"\b(vercel|supabase|stripe|resend|openai|anthropic|cloudflare|s3|aws|gcp|azure|postgres|redis|qdrant|pinecone|influx|tailscale)\b",
     re.I,
@@ -203,11 +204,15 @@ def detect(root: Path) -> dict[str, object]:
                 [architecture_evidence.source(path, "keyword", integration) for path in sorted(keyword_only[integration])],
                 missing_evidence=["manifest dependency", "source import", "runtime configuration"],
             )
+        rec["evidence_scope"]="static reference only; status/confidence do not certify runtime use"
         integration_evidence.append(rec)
 
     canonical = architecture_canonical_sources.discover(root)
 
     return {
+        "schema_version":2,
+        "methodology":contract("source-inventory",str(root),"path conventions, manifest dependencies, import/config regex and keyword references",sorted(SKIP_DIRS),{"text_chars_per_file":20000,"docs_reported":200},["Path counts are not services or runtime units; only configured regex/manifests/languages scanned","Text scanning uses first 20000 characters; docs list limited to 200"]),
+        "findings":dispositions(incomplete=["No compiler or deployment/runtime verification; path heuristics may miss or misclassify files"]),
         "root": str(root),
         "files": len(files),
         "stacks": sorted(set(stacks)),

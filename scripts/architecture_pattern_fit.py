@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import architecture_evidence  # noqa: E402
+from architecture_report import contract, dispositions
 
 
 def read_json(path: str | None) -> dict:
@@ -35,6 +36,7 @@ def classify(inventory: dict, scorecard: dict) -> dict[str, dict[str, object]]:
     def pattern(fit: str, reason: str, status: str, sources: list[dict], missing: list[str] | None = None, counter: list[dict] | None = None) -> dict[str, object]:
         ev = architecture_evidence.record(fit, "pattern-fit", status, sources, counter or [], missing or [])
         return {
+            "disposition":"investigation_candidate",
             "fit": fit,
             "reason": reason,
             "confidence": ev["confidence"],
@@ -68,6 +70,8 @@ def main() -> int:
         "schema_version": 2,
         "advisory": "Pattern fit is advisory and must be confirmed against product, ownership, operational, and runtime evidence.",
         "patterns": classify(read_json(args.inventory), read_json(args.scorecard)),
+        "methodology":contract("pattern-fit","supplied inventory and structural scorecard","advisory rule thresholds on worker/path/integration references",limits={"source_paths_per_kind":8},incomplete=["No product ownership, scale, deployed topology or empirical failure validation"]),
+        "findings":dispositions(incomplete=["All pattern recommendations require review against accepted requirements"]),
     }
     Path(args.out).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {args.out}")
