@@ -13,9 +13,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import architecture_canonical_sources  # noqa: E402
+import architecture_report  # noqa: E402
 
-SKIP_DIRS = {".git", ".hg", ".next", ".turbo", ".venv", "__pycache__", "build", "coverage", "dist", "node_modules", "target", "venv"}
-HASH_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".go", ".rs", ".java", ".kt", ".rb", ".php", ".cs", ".swift", ".toml", ".json", ".yaml", ".yml", ".sql", ".prisma"}
+SKIP_DIRS = {".mega", ".megatect", ".git", ".hg", ".next", ".turbo", ".venv", "__pycache__", "build", "coverage", "dist", "node_modules", "target", "venv"}
+HASH_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".go", ".rs", ".java", ".kt", ".rb", ".php", ".cs", ".swift", ".toml", ".json", ".yaml", ".yml", ".sql", ".prisma", ".md", ".mdx", ".rst", ".txt"}
 
 
 def read_json(path: str | Path | None) -> dict:
@@ -36,30 +37,67 @@ def rel(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
-def iter_hash_files(root: Path) -> list[Path]:
+GENERATED_NAMES = {
+    "inventory.json", "architecture-index.json", "boundary-report.json", "scorecard.json", "scorecard.md",
+    "pattern-fit.json", "canonical-sources.json", "operational-inventory.json", "operational-topology.json",
+    "operational-inventory.md", "operational-topology.md",
+    "operational-topology.mmd", "operational-scorecard.json", "operational-scorecard.md",
+    "remediation-batches.json", "remediation-batches.md", "architecture-amendment.json", "architecture-amendment.md",
+    "CONTEXT.md", "context-manifest.json",
+}
+
+
+def generated_paths(repo: Path, output_dirs=(), paths=()) -> list[str]:
+    """Exact tool-owned outputs; never exclude a whole documentation directory."""
+    candidates = [repo / "docs/architecture" / name for name in GENERATED_NAMES]
+    candidates.append(repo / "docs/architecture-graphs/architecture-index.json")
+    for directory in output_dirs:
+        directory = Path(directory)
+        if not directory.is_absolute():
+            directory = repo / directory
+        candidates.extend(directory / name for name in GENERATED_NAMES)
+    candidates.extend(Path(path) if Path(path).is_absolute() else repo / path for path in paths if path)
+    result = set()
+    for path in candidates:
+        try:
+            result.add(path.resolve().relative_to(repo.resolve()).as_posix())
+        except ValueError:
+            pass
+    return sorted(result)
+
+
+def iter_hash_files(root: Path, exclusions=None) -> list[Path]:
+    excluded = set(generated_paths(root) if exclusions is None else exclusions)
     files: list[Path] = []
     for path in root.rglob("*"):
         if not path.is_file():
             continue
-        try:
-            parts = path.relative_to(root).parts
-        except ValueError:
-            continue
-        if any(part in SKIP_DIRS for part in parts):
+        parts = path.relative_to(root).parts
+        if any(part in SKIP_DIRS for part in parts) or rel(path, root) in excluded:
             continue
         if path.suffix in HASH_SUFFIXES or path.name in {"Dockerfile", "Makefile"}:
             files.append(path)
     return sorted(files)
 
 
-def source_files_hash(root: Path) -> str:
+def source_file_hashes(root: Path, exclusions=None) -> dict[str, str]:
+    return {rel(path, root): hashlib.sha256(path.read_bytes()).hexdigest() for path in iter_hash_files(root, exclusions)}
+
+
+def source_files_hash(root: Path, exclusions=None) -> str:
     digest = hashlib.sha256()
-    for path in iter_hash_files(root):
+    for path in iter_hash_files(root, exclusions):
         digest.update(rel(path, root).encode("utf-8"))
         digest.update(b"\0")
         digest.update(path.read_bytes())
         digest.update(b"\0")
     return digest.hexdigest()
+
+
+def current_canonical_sources(repo: Path, exclusions) -> dict:
+    data = architecture_canonical_sources.discover(repo)
+    data["sources"] = [item for item in data.get("sources", []) if item["path"] not in exclusions]
+    return data
 
 
 def file_hash(path: str | Path | None) -> str | None:
@@ -130,12 +168,45 @@ def infer_repo_root(inventory: dict, index: dict, fallback: Path) -> Path:
     return fallback.resolve()
 
 
+def report_context(lines: list[str], label: str, report: dict) -> None:
+    """Keep scanner uncertainty visible when compacting artifacts."""
+    method = report.get("methodology", report.get("method", report.get("analysis_contract", report.get("contract"))))
+    if not method and "scanner" in report:
+        method = {key: report[key] for key in ("scanner", "scope", "algorithm", "exclusions", "limits", "limitations") if key in report}
+    if isinstance(method, dict):
+        lines.append(f"- {label} method and source limits: `{json.dumps(method, sort_keys=True)}`")
+    else:
+        lines.append(f"- {label} method/completeness: unknown (legacy or absent metadata); no pass established.")
+    for key in ("completeness", "limitations", "incomplete_analysis", "upstream_analysis", "scoring", "score_model"):
+        if key in report:
+            lines.append(f"- {label} {key}: `{json.dumps(report[key], sort_keys=True)}`")
+    findings = report.get("findings")
+    if isinstance(findings, dict) and all(bucket in findings for bucket in architecture_report.BUCKETS):
+        buckets = findings
+    elif all(bucket in report for bucket in architecture_report.BUCKETS):
+        buckets = {bucket: report[bucket] for bucket in architecture_report.BUCKETS}
+    elif isinstance(findings, list):
+        buckets = architecture_report.dispositions(findings, report.get("incomplete_analysis") if isinstance(report.get("incomplete_analysis"), list) else None)
+        if not method:
+            buckets["incomplete_analysis"].append({"reason": "Legacy finding method/completeness unknown; no pass established"})
+    else:
+        buckets = architecture_report.dispositions(incomplete=["Legacy or absent finding dispositions; conclusions unknown"])
+        for item in report.get("violations", []):
+            buckets["investigation_candidates"].append({**item, "reason": "Legacy violation without disposition; requires review"})
+    for bucket in architecture_report.BUCKETS:
+        items = buckets.get(bucket, [])
+        lines.append(f"- {label} {bucket}: {len(items)} recorded (empty does not prove absence).")
+        for item in first(items, 8):
+            lines.append(f"  - `{json.dumps(item, sort_keys=True)}`")
+        if len(items) > 8:
+            lines.append(f"  - {len(items) - 8} more; consult source report.")
+
+
 def markdown(repo: Path, inventory: dict, index: dict, scorecard: dict, boundary: dict, pattern_fit: dict, operational_inventory: dict, operational_topology: dict, operational_scorecard: dict, remediation_batches: dict, canonical_sources: dict, pending_amendment: dict, manifest: dict) -> str:
     systems = index.get("systems", {})
     system_edges = index.get("system_edges", [])
     hubs = index.get("top_hubs", {})
     patterns = pattern_fit.get("patterns", {})
-    violations = boundary.get("violations", []) if isinstance(boundary, dict) else []
     lines = [
         "# Canonical Architecture Context",
         "",
@@ -206,8 +277,8 @@ def markdown(repo: Path, inventory: dict, index: dict, scorecard: dict, boundary
         f"- Stacks: {', '.join(inventory.get('stacks', [])) or 'unknown'}",
         f"- Systems: {len(systems)}",
         f"- File edges: {index.get('file_edges', len(index.get('edges', [])))}",
-        f"- Cycles: {len(index.get('cycles', []))}",
-        f"- Risk tier: {scorecard.get('risk_tier', 'unknown')}",
+        f"- Cycles reported (sample): {len(index.get('cycles', []))}; total: {index.get('cycle_analysis', {}).get('total_count') if index.get('cycle_analysis', {}).get('complete') is True else 'unknown'}",
+        f"- Heuristic risk tier (static ranking, not measured health): {scorecard.get('risk_tier', 'unknown') if scorecard.get('methodology') or scorecard.get('method') or scorecard.get('analysis_contract') else 'unknown (legacy or absent method)'}",
         "",
         "## Entry Points And Integration Surfaces",
         "",
@@ -221,6 +292,7 @@ def markdown(repo: Path, inventory: dict, index: dict, scorecard: dict, boundary
     ]:
         values = first(inventory.get(key, []), limit)
         lines.append(f"- {label}: {', '.join(f'`{v}`' for v in values) if values else 'none detected'}")
+    report_context(lines, "Inventory", inventory)
     lines.append(f"- Integrations: {', '.join(inventory.get('integrations', [])) or 'none detected'}")
     if inventory.get("integration_evidence"):
         lines.append("- Integration evidence:")
@@ -235,6 +307,17 @@ def markdown(repo: Path, inventory: dict, index: dict, scorecard: dict, boundary
     else:
         lines.append("- No systems detected.")
     lines.extend(["", "## Dependency Graph Summary", ""])
+    analysis = index.get("cycle_analysis", {})
+    lines.append(f"- Cycle analysis: `{json.dumps(analysis, sort_keys=True)}`" if analysis else "- Cycle analysis bounds, truncation and completeness: unknown (legacy input); sample is not a total.")
+    coverage = index.get("coverage", {})
+    lines.append(f"- Import coverage: `{json.dumps(coverage, sort_keys=True)}`" if coverage else "- Import coverage, unresolved imports and parse errors: unknown (legacy input).")
+    kinds = {}
+    for edge in index.get("edge_details", []):
+        kind = edge.get("kind", "unknown")
+        kinds[kind] = kinds.get(kind, 0) + 1
+    lines.append(f"- Static edge kinds: `{json.dumps(kinds, sort_keys=True)}`; type-only/type-re-export edges do not establish runtime dependencies.")
+    lines.append("- Source limits: portable static extraction is not compiler-complete resolution; unsupported syntax, aliases and dynamic imports can leave missing edges. No live runtime verified.")
+    report_context(lines, "Graph", index)
     if system_edges:
         lines.extend(f"- `{src}` -> `{dst}`" for src, dst in first(system_edges, 80))
     else:
@@ -245,37 +328,43 @@ def markdown(repo: Path, inventory: dict, index: dict, scorecard: dict, boundary
     lines.append("- High incoming: " + (", ".join(f"`{h.get('node')}` ({h.get('count')})" for h in first(incoming, 10)) or "none"))
     lines.append("- High outgoing: " + (", ".join(f"`{h.get('node')}` ({h.get('count')})" for h in first(outgoing, 10)) or "none"))
     lines.extend(["", "## Boundaries And Risks", ""])
-    if violations:
-        lines.extend(f"- {v.get('type', 'violation')}: `{v.get('src', '')}` -> `{v.get('dst', '')}`" for v in first(violations, 30))
-    else:
-        lines.append("- No boundary violations reported by the generated graph check.")
+    report_context(lines, "Boundary", boundary)
+    report_context(lines, "Heuristic scorecard", scorecard)
+    lines.append("- Score tiers and pattern fits are heuristic prioritization; inputs depend on scope, exclusions, import semantics and bounded cycle coverage. Compare only matching scanner contracts.")
     for rec in scorecard.get("recommendations", []):
-        lines.append(f"- {rec}")
+        lines.append(f"- Heuristic recommendation (requires verification): {rec}")
     lines.extend(["", "## Pattern Fit", ""])
+    report_context(lines, "Pattern fit", pattern_fit)
     if patterns:
         for name, info in sorted(patterns.items()):
-            lines.append(f"- `{name}`: {info.get('fit', 'unknown')} confidence={info.get('confidence', 'unknown')} - {info.get('reason', '')}")
+            lines.append(f"- Heuristic pattern `{name}`: {info.get('fit', 'unknown')} confidence={info.get('confidence', 'unknown')} - {info.get('reason', '')}")
             if info.get("missing_evidence"):
                 lines.append(f"  - Missing evidence: {', '.join(info.get('missing_evidence', []))}")
     else:
         lines.append("- No pattern-fit artifact supplied.")
     if operational_inventory or operational_scorecard:
         lines.extend(["", "## Operational Architecture", ""])
+        lines.append("- Static declarations only: no process health, deployed topology, duplicate databases or production failures have been verified.")
+        report_context(lines, "Operational inventory", operational_inventory)
+        report_context(lines, "Operational topology", operational_topology)
+        report_context(lines, "Operational scorecard", operational_scorecard)
         summary = operational_scorecard.get("summary", {})
-        lines.append(f"- Operational risk tier: {operational_scorecard.get('risk_tier', 'unknown')}")
-        lines.append(f"- Runtime units: {summary.get('runtime_units', len(operational_inventory.get('runtime_units', [])))}")
+        lines.append(f"- Static operational heuristic risk tier: {operational_scorecard.get('risk_tier', 'unknown') if operational_scorecard.get('methodology') else 'unknown (legacy or absent method)'}")
+        lines.append(f"- Runtime unit declarations (not verified running): {summary.get('runtime_units', len(operational_inventory.get('runtime_units', [])))}")
         lines.append(f"- Deployment descriptors: {summary.get('deployment_descriptors', len(operational_inventory.get('deployment_descriptors', [])))}")
         lines.append(f"- Config/env keys: {summary.get('env_keys', len(operational_inventory.get('env_keys', [])))}")
-        lines.append(f"- Backing services: {summary.get('backing_services', len(operational_inventory.get('backing_services', [])))}")
-        lines.append(f"- Telemetry signals: {summary.get('telemetry_signals', len(operational_inventory.get('telemetry_signals', [])))}")
+        lines.append(f"- Backing-service references (not verified instances): {summary.get('backing_services', len(operational_inventory.get('backing_services', [])))}")
+        lines.append(f"- Telemetry declarations (not verified live signals): {summary.get('telemetry_signals', len(operational_inventory.get('telemetry_signals', [])))}")
         findings = operational_scorecard.get("findings", [])
-        if findings:
-            lines.append("- Top operational findings:")
+        if isinstance(findings, list) and findings:
+            lines.append("- Static operational candidates (legacy findings are unverified):")
             lines.extend(f"  - {item.get('severity', 'unknown')} `{item.get('category', 'unknown')}`: {item.get('evidence', '')}" for item in first(findings, 8))
         mismatches = operational_topology.get("mismatches", [])
         if mismatches:
-            lines.append("- Runtime/static mismatches:")
+            lines.append("- Static topology candidates (not verified runtime mismatches):")
             lines.extend(f"  - {item.get('severity', 'unknown')} `{item.get('category', 'unknown')}`: {item.get('evidence', '')}" for item in first(mismatches, 8))
+        report_context(lines,"Remediation batches",remediation_batches)
+        report_context(lines,"Amendment proposal",pending_amendment)
         batches = remediation_batches.get("batches", [])
         if batches:
             lines.append("- First remediation batches:")
@@ -315,14 +404,21 @@ def build(args: argparse.Namespace) -> tuple[str, dict]:
         "remediation_batches": args.remediation_batches,
         "pending_amendment": getattr(args, "pending_amendment", None),
     }
+    output_paths = [*artifact_paths.values(), getattr(args, "out", None), getattr(args, "manifest", None)]
+    output_dirs = [*(getattr(args, "generated_output_dir", None) or ()),
+                   *(str(Path(path).parent) for path in output_paths if path)]
+    exclusions = generated_paths(repo, output_dirs, output_paths)
+    canonical_sources["sources"] = [item for item in canonical_sources.get("sources", []) if item["path"] not in exclusions]
     commit = git_value(repo, ["rev-parse", "HEAD"])
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_at": git_value(repo, ["show", "-s", "--format=%cI", "HEAD"]) if commit != "unknown" else "unknown",
         "generated_commit": commit,
         "generated_branch": git_value(repo, ["branch", "--show-current"]),
         "repo_root": str(repo),
-        "source_files_hash": source_files_hash(repo),
+        "source_files_hash": source_files_hash(repo, exclusions),
+        "source_file_hashes": source_file_hashes(repo, exclusions),
+        "source_hash_exclusions": exclusions,
         "megatect_version": git_value(skill_root, ["rev-parse", "HEAD"]),
         "artifact_hashes": artifact_hashes(artifact_paths),
         "context_schema_version": 2,
@@ -373,6 +469,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--pending-amendment", default="docs/architecture/architecture-amendment.json")
     parser.add_argument("--out", default="docs/architecture/CONTEXT.md")
     parser.add_argument("--manifest", default="docs/architecture/context-manifest.json")
+    parser.add_argument("--generated-output-dir", action="append", default=[], help="Tool output directory; only known generated filenames are excluded")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.self_test:

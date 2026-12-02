@@ -26,6 +26,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--graphs-out", default="docs/architecture-graphs")
     parser.add_argument("--boundary-config", default="architecture-boundaries.json")
     parser.add_argument("--render", action="store_true")
+    parser.add_argument("--max-cycles", type=int, default=50)
+    parser.add_argument("--max-cycle-length", type=int, default=12)
+    parser.add_argument("--cycle-work-limit", type=int, default=200000)
+    parser.add_argument("--analysis-config")
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
     out = Path(args.out)
@@ -57,6 +61,10 @@ def main(argv: list[str]) -> int:
     run([sys.executable, str(SCRIPT_DIR / "architecture_canonical_sources.py"), str(repo), "--out", str(canonical_sources)])
     run([sys.executable, str(SCRIPT_DIR / "architecture_inventory.py"), str(repo), "--out", str(inventory)])
     diagram_cmd = [sys.executable, str(SCRIPT_DIR / "architecture_diagrams.py"), str(repo), "--out", str(graphs_out)]
+    diagram_cmd.extend(["--max-cycles", str(args.max_cycles), "--max-cycle-length", str(args.max_cycle_length),
+                        "--cycle-work-limit", str(args.cycle_work_limit)])
+    if args.analysis_config:
+        diagram_cmd.extend(["--analysis-config", str((repo / args.analysis_config).resolve())])
     if not args.render:
         diagram_cmd.append("--no-render")
     run(diagram_cmd)
@@ -153,6 +161,8 @@ def main(argv: list[str]) -> int:
         str(out / "CONTEXT.md"),
         "--manifest",
         str(out / "context-manifest.json"),
+        "--generated-output-dir", str(out),
+        "--generated-output-dir", str(graphs_out),
     ])
     print(f"canonical context ready: {out / 'CONTEXT.md'}")
     return 0
