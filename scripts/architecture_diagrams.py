@@ -58,11 +58,7 @@ def import_records(path: Path) -> tuple[list[dict], list[str]]:
                     records.append({"specifier": alias.name, "kind": "type-only" if type_only else "runtime", "line": node.lineno})
             elif isinstance(node, ast.ImportFrom):
                 spec = "." * node.level + (node.module or "")
-                if not node.module:
-                    for alias in node.names:
-                        records.append({"specifier": spec + alias.name, "kind": "type-only" if type_only else "runtime", "line": node.lineno})
-                else:
-                    records.append({"specifier": spec, "kind": "type-only" if type_only else "runtime", "line": node.lineno, "imported_names":[alias.name for alias in node.names]})
+                records.append({"specifier": spec, "kind": "type-only" if type_only else "runtime", "line": node.lineno, "imported_names":[alias.name for alias in node.names]})
             for child in ast.iter_child_nodes(node):
                 walk(child, type_only)
         walk(tree)

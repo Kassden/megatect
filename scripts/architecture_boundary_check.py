@@ -66,7 +66,7 @@ def validate_config(config: dict):
     if "acyclic" in config and type(config["acyclic"]) is not bool:
         raise ValueError("acyclic must be boolean")
     kinds=config.get("dependency_kinds",["runtime","re-export","type-only","type-re-export","unknown"])
-    if not isinstance(kinds,list) or any(k not in {"runtime","re-export","type-only","type-re-export","unknown"} for k in kinds):
+    if not isinstance(kinds,list) or any(not isinstance(k,str) or k not in {"runtime","re-export","type-only","type-re-export","unknown"} for k in kinds):
         raise ValueError("invalid dependency_kinds")
 
 
@@ -109,7 +109,7 @@ def report(index: dict, config: dict) -> dict:
     analysis=architecture_diagrams.cycle_search(selected,previous.get("max_cycles",50),previous.get("max_length",12),previous.get("work_limit",200000))
     sampled=analysis.pop("cycles")
     for cycle in sampled:
-        kinds=sorted({e.get("kind","unknown") for e in details if (e["src"],e["dst"]) in set(zip(cycle,cycle[1:]+cycle[:1]))})
+        kinds=sorted({e.get("kind","unknown") for e in details if e.get("kind","unknown") in allowed_kinds and (e["src"],e["dst"]) in set(zip(cycle,cycle[1:]+cycle[:1]))})
         pairs=set(zip(cycle,cycle[1:]+cycle[:1]))
         certain_pairs={(e["src"],e["dst"]) for e in details if e.get("kind","unknown") in allowed_kinds and e.get("resolution_status")!="candidate"}
         binding_uncertain=not pairs.issubset(certain_pairs)

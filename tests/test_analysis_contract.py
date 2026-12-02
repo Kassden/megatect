@@ -86,13 +86,16 @@ import './missing-real';
             root=Path(tmp)
             (root/'pkg').mkdir()
             (root/'__init__.py').write_text('')
-            (root/'pkg/__init__.py').write_text('')
+            (root/'pkg/__init__.py').write_text('worker=42')
+            (root/'pkg/relative.py').write_text('from . import worker')
             (root/'pkg/worker.py').write_text('import app')
             (root/'app.py').write_text('from pkg import worker')
             (root/'a.ts').write_text("import { type as value } from './b'; import type from './b'; import type, { a } from './b';")
             (root/'b.ts').write_text("import { a } from './a'; export const type=1;")
             index=graph.generate(root,root/'graphs',render=False)
             self.assertIn(['app.py','pkg/worker.py'],index['cycles'])
+            relative=[e for e in index['edge_details'] if e['src']=='pkg/relative.py' and e['dst']=='pkg/worker.py']
+            self.assertEqual('candidate',relative[0]['resolution_status'])
             self.assertIn(['a.ts','b.ts'],index['runtime_cycles'])
             self.assertEqual(['runtime']*3,[e['kind'] for e in index['edge_details'] if e['src']=='a.ts'])
             for config in ([],False,0,''):

@@ -46,10 +46,16 @@ class BoundaryPolicyTests(unittest.TestCase):
         self.assertEqual([],result['violations'])
         self.assertTrue(any(v.get('binding_uncertain') for v in result['findings']['investigation_candidates']))
 
+    def test_cycle_kind_labels_respect_policy_filter(self):
+        index={'edge_details':[{'src':'a','dst':'b','kind':'runtime'},{'src':'a','dst':'b','kind':'type-only'},{'src':'b','dst':'a','kind':'runtime'}]}
+        result=boundary.report(index,{'acyclic':True,'dependency_kinds':['runtime']})
+        cycle=next(item for item in result['violations'] if item['type']=='cycle')
+        self.assertEqual(['runtime'],cycle['dependency_kinds'])
+
     def test_missing_input_never_complete(self):
         result=boundary.report({}, {})
         self.assertTrue(result['findings']['incomplete_analysis'])
-        for cfg in ({'module_exports':{'a':'*'}},{'dependency_kinds':['garbage']},{'acyclic':'true'},{'module_exports':{'b':{'entrypoint':['src/b.ts']}}},{'forbidden_imports':'src/*'},{'forbidden_imports':[{'from':None,'to':'x'}]}):
+        for cfg in ({'module_exports':{'a':'*'}},{'dependency_kinds':['garbage']},{'dependency_kinds':[{}]},{'acyclic':'true'},{'module_exports':{'b':{'entrypoint':['src/b.ts']}}},{'forbidden_imports':'src/*'},{'forbidden_imports':[{'from':None,'to':'x'}]}):
             with self.assertRaises(ValueError):boundary.report({},cfg)
 
 if __name__=='__main__': unittest.main()
