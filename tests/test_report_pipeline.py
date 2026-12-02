@@ -27,6 +27,8 @@ class ReportPipelineTests(unittest.TestCase):
             self.assertIn('not verified running',context)
             self.assertIn('confirmed_policy_violations',context)
             self.assertIn('score_model',context)
+            pattern=json.loads((out/'pattern-fit.json').read_text())
+            self.assertEqual(len(pattern['patterns']),len(pattern['findings']['investigation_candidates']))
             boundary=json.loads((out/'boundary-report.json').read_text())
             self.assertEqual([],boundary['violations'])
 

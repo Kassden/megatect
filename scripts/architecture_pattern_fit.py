@@ -73,6 +73,7 @@ def main() -> int:
         "methodology":contract("pattern-fit","supplied inventory and structural scorecard","advisory rule thresholds on worker/path/integration references",limits={"source_paths_per_kind":8},incomplete=["No product ownership, scale, deployed topology or empirical failure validation"]),
         "findings":dispositions(incomplete=["All pattern recommendations require review against accepted requirements"]),
     }
+    data["findings"]=dispositions([{"disposition":"investigation_candidate","pattern":name,"fit":info["fit"],"reason":info["reason"]} for name,info in data["patterns"].items()], data["methodology"]["limitations"])
     Path(args.out).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {args.out}")
     for name, info in data["patterns"].items():
